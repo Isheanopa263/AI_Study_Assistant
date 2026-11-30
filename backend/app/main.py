@@ -1,5 +1,4 @@
-
-from app.core.logging import setup_logging# Setup logging FIRST before anything else
+from app.core.logging import setup_logging  # Setup logging FIRST before anything else
 setup_logging()
 
 import logging
@@ -10,6 +9,7 @@ from app.api.chat import router as chat_router
 from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.api.system import router as system_router
+from app.api.embeddings import router as embeddings_router
 from app.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.core.middleware import RequestLoggingMiddleware
@@ -17,7 +17,6 @@ from app.api.mongo_test import router as mongo_test_router
 from pymongo.errors import PyMongoError
 from app.core.exceptions import motor_exception_handler
 from app.api.ai import router as ai_router
-
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +65,7 @@ def create_application() -> FastAPI:
     application.include_router(mongo_test_router)
     application.add_exception_handler(PyMongoError, motor_exception_handler)
     application.include_router(ai_router)
+    application.include_router(embeddings_router)
 
     logger.info(
         "Application ready. name=%s version=%s debug=%s origins=%s",
