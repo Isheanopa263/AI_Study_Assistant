@@ -15,7 +15,7 @@ async def lifespan(app):
     """Application lifespan: startup and shutdown."""
     # --- Startup ---
     logger.info("Connecting to MongoDB...")
-    client = AsyncIOMotorClient(settings.MONGODB_URI)
+    client = AsyncIOMotorClient(settings.MONGODB_URL)
     db = client[settings.MONGODB_DB_NAME]
 
     # Verify connection

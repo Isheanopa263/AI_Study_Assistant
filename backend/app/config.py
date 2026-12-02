@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     # MongoDB connection will be used in Phase 3.
     # --------------------------------------------------------------------------
 
-    MONGODB_URI: str = Field(
+    MONGODB_URL: str = Field(
         default="mongodb://localhost:27017",
         description="MongoDB connection string (local or Atlas)",
     )
