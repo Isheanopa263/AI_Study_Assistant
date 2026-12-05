@@ -17,6 +17,9 @@ from app.api.mongo_test import router as mongo_test_router
 from app.api.system import router as system_router
 from app.api.vector_store import router as vector_store_router
 from app.api.rag import router as rag_router
+from app.api.persona import router as persona_router
+from app.api.guardrails import router as guardrails_router
+from app.api.adaptive import router as adaptive_router
 from app.config import settings
 from app.core.database import lifespan
 from app.core.exceptions import motor_exception_handler, register_exception_handlers
@@ -59,6 +62,9 @@ def create_application() -> FastAPI:
     application.include_router(embeddings_router)
     application.include_router(vector_store_router)
     application.include_router(rag_router)
+    application.include_router(persona_router)
+    application.include_router(guardrails_router)
+    application.include_router(adaptive_router)
 
     logger.info(
         "Application ready. name=%s version=%s debug=%s origins=%s",
