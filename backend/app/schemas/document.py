@@ -1,9 +1,10 @@
-# backend/app/schemas/document.py
+"""
+Pydantic schemas for Document operations, upload metadata,
+and multi-format text extraction payloads.
+"""
 from datetime import datetime
-from typing import Optional
-
-from pydantic import Field
-
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.base import MongoModel, ObjectIdStr
 
 
@@ -20,6 +21,9 @@ class DocumentCreate(DocumentBase):
     user_id: str
     content: str = ""
     chunk_count: int = 0
+    checksum: str = ""
+    word_count: int = 0
+    page_count: int = 1
 
 
 class DocumentResponse(MongoModel):
@@ -56,3 +60,29 @@ class DocumentListResponse(MongoModel):
     total: int
     page: int
     limit: int
+
+
+class ExtractedDocument(BaseModel):
+    """Normalized payload representing extracted document content and metrics."""
+    filename: str
+    file_type: str
+    text: str
+    page_count: int = Field(default=1, ge=1)
+    word_count: int = Field(default=0, ge=0)
+    character_count: int = Field(default=0, ge=0)
+    checksum: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DocumentExtractionResponse(MongoModel):
+    """Schema returned by text extraction endpoints."""
+    filename: str
+    file_type: str
+    text: str
+    page_count: int
+    word_count: int
+    character_count: int
+    checksum: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)

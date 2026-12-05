@@ -12,6 +12,7 @@ from app.api.health import router as health_router
 from app.api.ai import router as ai_router
 from app.api.chat import router as chat_router
 from app.api.documents import router as documents_router
+from app.api.chunks import router as chunks_router
 from app.api.embeddings import router as embeddings_router
 from app.api.mongo_test import router as mongo_test_router
 from app.api.system import router as system_router
@@ -65,6 +66,7 @@ def create_application() -> FastAPI:
     application.include_router(persona_router)
     application.include_router(guardrails_router)
     application.include_router(adaptive_router)
+    application.include_router(chunks_router)
 
     logger.info(
         "Application ready. name=%s version=%s debug=%s origins=%s",

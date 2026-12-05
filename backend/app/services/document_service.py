@@ -1,27 +1,27 @@
 """
-Service layer for document processing and business rules.
-Phase 3: The repository is injected via the constructor.
+Service layer for document processing, storage, and text extraction rules.
 """
-
 import hashlib
 import logging
-from datetime import datetime, timezone
-from typing import List, Tuple
-
+from typing import Any, List, Optional, Tuple
 from fastapi import UploadFile
 
 from app.core.exceptions import DocumentProcessingException, NotFoundException
 from app.repositories.document_repository import DocumentRepository
+from app.schemas.document import ExtractedDocument
+from app.services.document_extractor import document_extractor
 from app.utils.file_helpers import get_file_extension, sanitize_filename
 
 logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB limit
-ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
 ALLOWED_MIME_TYPES = {
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "text/plain",
+    "text/markdown",
+    "text/x-markdown",
 }
 CHUNK_SIZE = 64 * 1024  # 64 KB chunks
 
@@ -32,12 +32,8 @@ class DocumentService:
     def __init__(self, repo: DocumentRepository):
         self.repo = repo
 
-    async def process_and_save_upload(
-        self,
-        file: UploadFile,
-        user_id: str,
-    ) -> dict:
-        """Validate, stream, hash, and store uploaded document metadata."""
+    async def _read_and_validate_file(self, file: UploadFile) -> Tuple[str, str, bytes]:
+        """Validate filename, extension, MIME type, and read file bytes up to size limit."""
         if not file.filename:
             raise DocumentProcessingException("No filename provided.")
 
@@ -67,36 +63,47 @@ class DocumentService:
                 detail={"allowed_mime_types": sorted(ALLOWED_MIME_TYPES)},
             )
 
-        total_size = 0
-        hasher = hashlib.sha256()
-
+        total_bytes = bytearray()
         try:
             while True:
                 chunk = await file.read(CHUNK_SIZE)
                 if not chunk:
                     break
-
-                total_size += len(chunk)
-                if total_size > MAX_FILE_SIZE_BYTES:
+                total_bytes.extend(chunk)
+                if len(total_bytes) > MAX_FILE_SIZE_BYTES:
                     logger.warning(
                         "File exceeded size limit. filename=%s size=%s",
                         clean_filename,
-                        total_size,
+                        len(total_bytes),
                     )
                     raise DocumentProcessingException(
                         message=f"File exceeds maximum allowed size of {MAX_FILE_SIZE_BYTES // (1024 * 1024)}MB.",
-                        detail={"max_bytes": MAX_FILE_SIZE_BYTES, "received_bytes": total_size},
+                        detail={"max_bytes": MAX_FILE_SIZE_BYTES, "received_bytes": len(total_bytes)},
                     )
-
-                hasher.update(chunk)
         finally:
             await file.close()
 
-        if total_size == 0:
+        if len(total_bytes) == 0:
             raise DocumentProcessingException("Uploaded file is empty (0 bytes).")
 
-        checksum = hasher.hexdigest()
+        return clean_filename, extension, bytes(total_bytes)
 
+    async def extract_document_content(self, file: UploadFile) -> ExtractedDocument:
+        """Extract structured text and metadata from an uploaded file without saving."""
+        clean_filename, extension, raw_bytes = await self._read_and_validate_file(file)
+        return document_extractor.extract(filename=clean_filename, content=raw_bytes)
+
+    async def process_and_save_upload(
+        self,
+        file: UploadFile,
+        user_id: str,
+    ) -> dict:
+        """Validate, extract, hash, and store uploaded document metadata and content."""
+        clean_filename, extension, raw_bytes = await self._read_and_validate_file(file)
+        total_size = len(raw_bytes)
+        checksum = hashlib.sha256(raw_bytes).hexdigest()
+
+        # Check for duplicate
         existing_doc = await self.repo.get_by_checksum(
             user_id=user_id, checksum=checksum
         )
@@ -109,22 +116,29 @@ class DocumentService:
             )
             return existing_doc
 
+        # Extract content
+        extracted = document_extractor.extract(filename=clean_filename, content=raw_bytes)
+
         document_data = {
             "user_id": user_id,
             "title": clean_filename,
             "file_type": extension.lstrip("."),
             "file_size": total_size,
             "checksum": checksum,
+            "content": extracted.text,
+            "chunk_count": 0,
+            "word_count": extracted.word_count,
+            "page_count": extracted.page_count,
         }
 
         saved_doc = await self.repo.create(document_data)
         logger.info(
-            "Document uploaded successfully. doc_id=%s user_id=%s size=%s",
+            "Document uploaded successfully. doc_id=%s user_id=%s size=%s words=%s",
             saved_doc["document_id"],
             user_id,
             total_size,
+            extracted.word_count,
         )
-
         return saved_doc
 
     async def get_document_by_id(self, document_id: str, user_id: str) -> dict:

@@ -1,10 +1,7 @@
-# backend/app/repositories/document_repository.py
 import logging
 from datetime import datetime, timezone
 from typing import Optional
-
 from pymongo.errors import DuplicateKeyError, PyMongoError
-
 from app.core.exceptions import (
     DatabaseException,
     NotFoundException,
@@ -24,14 +21,15 @@ class DocumentRepository(BaseRepository):
     async def create(self, data: dict) -> dict:
         """Insert a new document. Returns the full doc with 'document_id'."""
         data["created_at"] = datetime.now(timezone.utc)
+        data.setdefault("status", "pending")
+        data.setdefault("chunk_count", 0)
         try:
             result = await self.collection.insert_one(data)
             data["_id"] = result.inserted_id
             return self._to_str_id(data, id_field="document_id")
         except DuplicateKeyError:
             raise ValidationException(
-                message=f"A document with title '{data.get('title')}' "
-                        "already exists for this user"
+                message=f"A document with title '{data.get('title')}' already exists for this user"
             )
         except PyMongoError as e:
             logger.error(f"Failed to create document: {e}")
@@ -42,7 +40,6 @@ class DocumentRepository(BaseRepository):
     async def get_by_id(self, document_id: str, user_id: str) -> Optional[dict]:
         """Find a document by ID and user. Returns doc with 'document_id'."""
         oid = self._to_object_id(document_id)
-
         try:
             doc = await self.collection.find_one({
                 "_id": oid,
@@ -53,13 +50,11 @@ class DocumentRepository(BaseRepository):
             raise DatabaseException(
                 message="Failed to retrieve document from database"
             ) from e
-
         if doc is None:
             raise NotFoundException(
                 resource="Document",
                 resource_id=document_id,
             )
-
         return self._to_str_id(doc, id_field="document_id")
 
     async def get_by_checksum(
@@ -78,7 +73,6 @@ class DocumentRepository(BaseRepository):
             raise DatabaseException(
                 message="Failed to check for duplicate document"
             ) from e
-
         if doc is None:
             return None
         return self._to_str_id(doc, id_field="document_id")
@@ -109,10 +103,31 @@ class DocumentRepository(BaseRepository):
                 message="Failed to retrieve documents from database"
             ) from e
 
+    async def update(self, document_id: str, user_id: str, update_data: dict) -> dict:
+        """Update fields on an existing document."""
+        oid = self._to_object_id(document_id)
+        update_data["updated_at"] = datetime.now(timezone.utc)
+        try:
+            result = await self.collection.find_one_and_update(
+                {"_id": oid, "user_id": user_id},
+                {"$set": update_data},
+                return_document=True,
+            )
+        except PyMongoError as e:
+            logger.error(f"Failed to update document {document_id}: {e}")
+            raise DatabaseException(
+                message="Failed to update document in database"
+            ) from e
+        if result is None:
+            raise NotFoundException(
+                resource="Document",
+                resource_id=document_id,
+            )
+        return self._to_str_id(result, id_field="document_id")
+
     async def delete(self, document_id: str, user_id: str) -> bool:
         """Delete a document with ownership check."""
         oid = self._to_object_id(document_id)
-
         try:
             result = await self.collection.delete_one({
                 "_id": oid,
@@ -123,11 +138,9 @@ class DocumentRepository(BaseRepository):
             raise DatabaseException(
                 message="Failed to delete document from database"
             ) from e
-
         if result.deleted_count == 0:
             raise NotFoundException(
                 resource="Document",
                 resource_id=document_id,
             )
-
         return True
