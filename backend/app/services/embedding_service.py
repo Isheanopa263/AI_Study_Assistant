@@ -16,9 +16,8 @@ from app.schemas.embeddings import EmbeddingTaskType
 
 logger = logging.getLogger("study_assistant.embeddings")
 
-DEFAULT_EMBEDDING_MODEL = "text-embedding-004"
+DEFAULT_EMBEDDING_MODEL = getattr(settings, "EMBEDDING_MODEL", "gemini-embedding-001")
 DEFAULT_DIMENSION = 768
-
 
 class EmbeddingService:
     """Service dedicated to generating embeddings and calculating semantic distances."""

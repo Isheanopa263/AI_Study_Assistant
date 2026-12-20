@@ -125,7 +125,11 @@ class Settings(BaseSettings):
         default=15000,
         description="Token count that triggers conversation summarization.",
     )
-    
+    EMBEDDING_MODEL: str = Field(
+        default="gemini-embedding-001",
+        description="The embedding model to use for generating embeddings.",
+    )
+
     # --------------------------------------------------------------------------
     # CORS
     # --------------------------------------------------------------------------

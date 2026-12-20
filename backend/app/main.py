@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 
 
 from app.api.health import router as health_router
+from app.api.auth import router as auth_router
 from app.api.ai import router as ai_router
 from app.api.chat import router as chat_router
 from app.api.documents import router as documents_router
@@ -55,6 +56,7 @@ def create_application() -> FastAPI:
 
     # Routers
     application.include_router(health_router)
+    application.include_router(auth_router)
     application.include_router(system_router)
     application.include_router(mongo_test_router)
     application.include_router(chat_router)
