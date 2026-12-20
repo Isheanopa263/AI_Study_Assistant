@@ -26,6 +26,7 @@ import {
   Code,
   Lightbulb,
   X,
+  RefreshCw,
 } from "lucide-react";
 
 export const ChatPage: React.FC = () => {
@@ -39,6 +40,7 @@ export const ChatPage: React.FC = () => {
   const [isLoadingSession, setIsLoadingSession] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const [activeCitation, setActiveCitation] = useState<RAGCitation | null>(
     null,
   );
@@ -191,7 +193,7 @@ export const ChatPage: React.FC = () => {
           ? err.message
           : "Unable to generate response. Please try again.";
       setErrorMessage(errorMsg);
-
+      setLastFailedPrompt(content);
       // Clean up empty assistant placeholder if streaming failed before any tokens arrived
       setMessages((prev) =>
         prev.filter(
@@ -248,9 +250,28 @@ export const ChatPage: React.FC = () => {
         <div className="p-3 bg-white dark:bg-[#052D1B] border border-red-600 rounded-xl flex items-center space-x-2 text-red-600 text-xs mb-3 flex-shrink-0">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span className="flex-1 font-medium">{errorMessage}</span>
+          {lastFailedPrompt && (
+            <button
+              type="button"
+              onClick={() => {
+                const promptToRetry = lastFailedPrompt;
+                setLastFailedPrompt(null);
+                setErrorMessage(null);
+                handleSendMessage(promptToRetry);
+              }}
+              disabled={isSending}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#073B25] text-[#FAF7ED] hover:bg-[#052D1B] font-semibold text-xs transition-colors shrink-0"
+            >
+              <RefreshCw className="w-3 h-3 stroke-[2.2]" />
+              Retry
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setErrorMessage(null)}
+            onClick={() => {
+              setErrorMessage(null);
+              setLastFailedPrompt(null);
+            }}
             className="p-1 hover:text-red-800"
           >
             <X className="w-3.5 h-3.5" />

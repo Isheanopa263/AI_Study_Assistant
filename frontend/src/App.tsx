@@ -1,11 +1,4 @@
-/**
- * src/App.tsx
- * ============================================================================
- * Root Application Router with Guest-Enabled Layout and Protected Views.
- * ============================================================================
- */
-
-import React from "react";
+import React, { Suspense } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -20,6 +13,10 @@ import { LoginPage } from "./pages/LoginPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ChatPage } from "./pages/ChatPage";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { NetworkStatusIndicator } from "./components/NetworkStatusIndicator";
+import { PageLoadingFallback } from "./components/PageLoadingFallback";
+import { NotFoundPage } from "./pages/NotFoundPage";
 import {
   BookOpen,
   Sparkles,
@@ -124,55 +121,77 @@ const WorkspaceDashboard: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <Router>
-        <Routes>
-          {/* Public Authentication Pages */}
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+    <ErrorBoundary
+      fallbackTitle="Application Initialisation Error"
+      fallbackMessage="A critical error occurred while loading the study assistant environment. Please refresh or clear your browser cache."
+    >
+      <AuthProvider>
+        <NetworkStatusIndicator />
+        <Router>
+          <Suspense
+            fallback={
+              <PageLoadingFallback message="Loading study workspace..." />
+            }
+          >
+            <Routes>
+              {/* Public Authentication Pages */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
 
-          {/* Master Application Shell */}
-          <Route element={<Layout />}>
-            <Route
-              path="/chat"
-              element={
-                <ProtectedRoute requireAuth={false}>
-                  <ChatPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/chat/:sessionId"
-              element={
-                <ProtectedRoute requireAuth={false}>
-                  <ChatPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/documents"
-              element={
-                <ProtectedRoute requireAuth={true}>
-                  <DocumentsPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/analytics"
-              element={
-                <ProtectedRoute requireAuth={true}>
-                  <WorkspaceDashboard />
-                </ProtectedRoute>
-              }
-            />
-          </Route>
+              {/* Master Application Shell */}
+              <Route element={<Layout />}>
+                <Route
+                  path="/chat"
+                  element={
+                    <ProtectedRoute requireAuth={false}>
+                      <ErrorBoundary fallbackTitle="AI Chat Workspace Error">
+                        <ChatPage />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/chat/:sessionId"
+                  element={
+                    <ProtectedRoute requireAuth={false}>
+                      <ErrorBoundary fallbackTitle="AI Chat Session Error">
+                        <ChatPage />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/documents"
+                  element={
+                    <ProtectedRoute requireAuth={true}>
+                      <ErrorBoundary fallbackTitle="Document Library Error">
+                        <DocumentsPage />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/analytics"
+                  element={
+                    <ProtectedRoute requireAuth={true}>
+                      <ErrorBoundary fallbackTitle="Analytics View Error">
+                        <WorkspaceDashboard />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+              </Route>
 
-          {/* Default Redirection to Workspace */}
-          <Route path="/" element={<Navigate to="/chat" replace />} />
-          <Route path="*" element={<Navigate to="/chat" replace />} />
-        </Routes>
-      </Router>
-    </AuthProvider>
+              {/* Default Redirection to Chat Workspace */}
+              <Route path="/" element={<Navigate to="/chat" replace />} />
+
+              {/* Catch-All 404 Route */}
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Suspense>
+        </Router>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 };
 

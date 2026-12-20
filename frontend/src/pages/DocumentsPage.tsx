@@ -5,7 +5,6 @@
  * Coordinates multi-format ingestion, smart vector polling, and chunk inspection.
  * ============================================================================
  */
-
 import React, { useState, useEffect, useCallback } from "react";
 import { DocumentItem } from "../types/api";
 import { documentsApi } from "../api/services";
@@ -49,7 +48,6 @@ export const DocumentsPage: React.FC = () => {
     const hasInFlightDocuments = documents.some(
       (doc) => doc.status === "pending" || doc.status === "processing",
     );
-
     if (!hasInFlightDocuments) return;
 
     const pollInterval = setInterval(() => {
@@ -61,7 +59,7 @@ export const DocumentsPage: React.FC = () => {
 
   // Summary Metrics
   const totalChunks = documents.reduce(
-    (acc, doc) => acc + (doc.total_chunks || 0),
+    (acc, doc) => acc + (doc.total_chunks || doc.chunk_count || 0),
     0,
   );
   const totalIndexedDocs = documents.filter(

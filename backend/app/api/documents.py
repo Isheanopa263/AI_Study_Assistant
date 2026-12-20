@@ -1,5 +1,5 @@
 """
-API Router for Document Operations (Upload, Extract, Index, List, Get, Delete).
+API Router for Document Operations (Upload, Extract, Index, List, Get, Delete, Chunks).
 Supports synchronous and background asynchronous vector store ingestion.
 """
 import logging
@@ -14,7 +14,6 @@ from fastapi import (
     UploadFile,
     status,
 )
-
 from app.core.dependencies import get_current_user, get_document_repo, get_pagination
 from app.repositories.document_repository import DocumentRepository
 from app.schemas.chat import PaginationParams
@@ -32,9 +31,9 @@ from app.schemas.ingestion import (
 )
 from app.services.document_ingestion_service import DocumentIngestionService
 from app.services.document_service import DocumentService
+from app.services.vector_store_service import VectorStoreService
 
 logger = logging.getLogger(__name__)
-
 router = APIRouter(prefix="/api/documents", tags=["Documents"])
 
 
@@ -82,10 +81,8 @@ async def upload_and_index_document(
     user_id = _extract_user_id(user)
     doc_service = DocumentService(repo)
     saved_doc = await doc_service.process_and_save_upload(file=file, user_id=user_id)
-
     doc_id = str(saved_doc.get("document_id") or saved_doc.get("id"))
     ingestion_service = DocumentIngestionService(repo)
-
     index_res = await ingestion_service.index_document(
         document_id=doc_id,
         user_id=user_id,
@@ -93,7 +90,6 @@ async def upload_and_index_document(
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
     )
-
     return IngestUploadResponse(
         id=doc_id,
         user_id=user_id,
@@ -123,7 +119,6 @@ async def index_document_sync(
     user_id = _extract_user_id(user)
     req = payload or IndexDocumentRequest()
     ingestion_service = DocumentIngestionService(repo)
-
     return await ingestion_service.index_document(
         document_id=document_id,
         user_id=user_id,
@@ -150,10 +145,7 @@ async def index_document_async(
     """Offload document chunking and vector indexing to a FastAPI BackgroundTask."""
     user_id = _extract_user_id(user)
     req = payload or IndexDocumentRequest()
-
-    # Verify document exists before queuing
     await repo.get_by_id(document_id, user_id)
-
     ingestion_service = DocumentIngestionService(repo)
     background_tasks.add_task(
         ingestion_service.run_background_index_task,
@@ -164,7 +156,6 @@ async def index_document_async(
         chunk_overlap=req.chunk_overlap,
         extra_metadata=req.extra_metadata,
     )
-
     return BackgroundIndexTaskResponse(
         message="Document vector indexing task has been queued in the background.",
         document_id=document_id,
@@ -232,6 +223,37 @@ async def get_document(
     user_id = _extract_user_id(user)
     service = DocumentService(repo)
     return await service.get_document_by_id(document_id=document_id, user_id=user_id)
+
+
+@router.get(
+    "/{document_id}/chunks",
+    summary="Get all indexed vector chunks for a document",
+)
+async def get_document_chunks(
+    document_id: str,
+    user: Any = Depends(get_current_user),
+    repo: DocumentRepository = Depends(get_document_repo),
+):
+    """Retrieve indexed vector chunks for the specified document."""
+    user_id = _extract_user_id(user)
+    service = DocumentService(repo)
+    doc = await service.get_document_by_id(document_id=document_id, user_id=user_id)
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found",
+        )
+    collection_name = doc.get("collection_name") or f"user_{user_id}_documents"
+    vector_service = VectorStoreService()
+    chunks = vector_service.get_document_chunks(
+        collection_name=collection_name,
+        document_id=document_id,
+    )
+    return {
+        "document_id": document_id,
+        "total_chunks": len(chunks),
+        "chunks": chunks,
+    }
 
 
 @router.delete(

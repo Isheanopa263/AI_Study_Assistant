@@ -1,3 +1,8 @@
+"""
+Vector Store Service for Local JSON-Persisted Embedding & Similarity Search.
+Provides collection management, cosine similarity calculation, vector search,
+and document chunk extraction.
+"""
 import json
 import logging
 import math
@@ -25,7 +30,6 @@ class VectorStoreService:
             self.storage_dir = base_dir / "data" / "vector_store"
         else:
             self.storage_dir = Path(storage_dir)
-
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self._collections: Dict[str, Dict[str, Any]] = {}
         self._load_all_collections()
@@ -40,14 +44,11 @@ class VectorStoreService:
             raise ValueError(
                 f"Vector dimension mismatch: len(vec_a)={len(vec_a)} != len(vec_b)={len(vec_b)}"
             )
-
         dot_product = sum(a * b for a, b in zip(vec_a, vec_b))
         norm_a = math.sqrt(sum(a * a for a in vec_a))
         norm_b = math.sqrt(sum(b * b for b in vec_b))
-
         if norm_a == 0.0 or norm_b == 0.0:
             return 0.0
-
         similarity = dot_product / (norm_a * norm_b)
         return float(max(-1.0, min(1.0, similarity)))
 
@@ -67,10 +68,8 @@ class VectorStoreService:
     def _save_collection_to_disk(self, name: str) -> None:
         if name not in self._collections:
             return
-
         file_path = self._get_collection_file_path(name)
         temp_file_path = self.storage_dir / f"{name}.json.tmp"
-
         data = self._collections[name]
         try:
             with open(temp_file_path, "w", encoding="utf-8") as f:
@@ -89,11 +88,10 @@ class VectorStoreService:
         self,
         name: str,
         dimension: int = 768,
-        description: Optional[str] = None
+        description: Optional[str] = None,
     ) -> CollectionInfoResponse:
         if name in self._collections:
             raise ValueError(f"Collection '{name}' already exists.")
-
         now = datetime.now(timezone.utc).isoformat()
         collection_data: Dict[str, Any] = {
             "name": name,
@@ -101,12 +99,10 @@ class VectorStoreService:
             "description": description,
             "created_at": now,
             "updated_at": now,
-            "documents": {}
+            "documents": {},
         }
-
         self._collections[name] = collection_data
         self._save_collection_to_disk(name)
-
         return CollectionInfoResponse(
             name=name,
             dimension=dimension,
@@ -119,7 +115,6 @@ class VectorStoreService:
     def get_collection(self, name: str) -> CollectionInfoResponse:
         if name not in self._collections:
             raise KeyError(f"Collection '{name}' not found.")
-
         data = self._collections[name]
         return CollectionInfoResponse(
             name=data["name"],
@@ -139,7 +134,6 @@ class VectorStoreService:
     def delete_collection(self, name: str) -> bool:
         if name not in self._collections:
             raise KeyError(f"Collection '{name}' not found.")
-
         del self._collections[name]
         file_path = self._get_collection_file_path(name)
         if file_path.exists():
@@ -154,15 +148,13 @@ class VectorStoreService:
         self,
         collection_name: str,
         documents: List[VectorDocumentChunk],
-        embeddings_service: Optional[EmbeddingService] = None
+        embeddings_service: Optional[EmbeddingService] = None,
     ) -> int:
         if collection_name not in self._collections:
             raise KeyError(f"Collection '{collection_name}' not found.")
-
         collection = self._collections[collection_name]
         target_dim = collection["dimension"]
         docs_to_embed: List[VectorDocumentChunk] = []
-
         for doc in documents:
             if doc.embedding is None:
                 docs_to_embed.append(doc)
@@ -171,14 +163,13 @@ class VectorStoreService:
                     f"Document '{doc.id}' embedding dimension {len(doc.embedding)} "
                     f"does not match collection dimension {target_dim}."
                 )
-
         if docs_to_embed:
             if embeddings_service is None:
                 raise ValueError("EmbeddingsService required to generate missing embeddings for documents.")
             texts = [doc.text for doc in docs_to_embed]
             computed_embeddings = await embeddings_service.generate_batch_embeddings(
                 texts=texts,
-                task_type="RETRIEVAL_DOCUMENT"
+                task_type="RETRIEVAL_DOCUMENT",
             )
             for doc, emb in zip(docs_to_embed, computed_embeddings):
                 if len(emb) != target_dim:
@@ -186,18 +177,40 @@ class VectorStoreService:
                         f"Generated embedding dimension {len(emb)} does not match collection dimension {target_dim}."
                     )
                 doc.embedding = emb
-
         for doc in documents:
             collection["documents"][doc.id] = {
                 "id": doc.id,
                 "text": doc.text,
                 "embedding": doc.embedding,
-                "metadata": doc.metadata
+                "metadata": doc.metadata,
             }
-
         collection["updated_at"] = datetime.now(timezone.utc).isoformat()
         self._save_collection_to_disk(collection_name)
         return len(documents)
+
+    def get_document_chunks(self, collection_name: str, document_id: str) -> List[Dict[str, Any]]:
+        """
+        Retrieve and sort all indexed text chunks for a given document_id.
+        """
+        if collection_name not in self._collections:
+            return []
+        collection = self._collections[collection_name]
+        matching_chunks: List[Dict[str, Any]] = []
+        for chunk_id, chunk_data in collection.get("documents", {}).items():
+            meta = chunk_data.get("metadata", {})
+            if meta.get("document_id") == document_id:
+                matching_chunks.append({
+                    "id": chunk_id,
+                    "chunk_id": chunk_id,
+                    "document_id": document_id,
+                    "text": chunk_data.get("text", ""),
+                    "chunk_index": meta.get("chunk_index", 0),
+                    "total_chunks": meta.get("total_chunks", 0),
+                    "estimated_tokens": meta.get("estimated_tokens", 0),
+                    "metadata": meta,
+                })
+        matching_chunks.sort(key=lambda c: c.get("chunk_index", 0))
+        return matching_chunks
 
     def search(
         self,
@@ -205,26 +218,22 @@ class VectorStoreService:
         query_vector: List[float],
         top_k: int = 5,
         min_score: float = 0.0,
-        filter_metadata: Optional[Dict[str, Any]] = None
+        filter_metadata: Optional[Dict[str, Any]] = None,
     ) -> List[VectorSearchResult]:
         """
         Synchronous low-level vector search by vector.
         """
         if collection_name not in self._collections:
             raise KeyError(f"Collection '{collection_name}' not found.")
-
         collection = self._collections[collection_name]
         target_dim = collection["dimension"]
-
         if len(query_vector) != target_dim:
             raise ValueError(
                 f"Query vector dimension {len(query_vector)} does not match collection dimension {target_dim}."
             )
-
         candidates: List[VectorSearchResult] = []
         for doc_id, doc_data in collection.get("documents", {}).items():
             doc_meta = doc_data.get("metadata", {})
-
             if filter_metadata:
                 match = True
                 for k, v in filter_metadata.items():
@@ -233,20 +242,17 @@ class VectorStoreService:
                         break
                 if not match:
                     continue
-
             doc_vector = doc_data["embedding"]
             score = self.compute_cosine_similarity(query_vector, doc_vector)
-
             if score >= min_score:
                 candidates.append(
                     VectorSearchResult(
                         id=doc_id,
                         text=doc_data["text"],
                         score=score,
-                        metadata=doc_meta
+                        metadata=doc_meta,
                     )
                 )
-
         candidates.sort(key=lambda x: x.score, reverse=True)
         return candidates[:top_k]
 
@@ -266,10 +272,9 @@ class VectorStoreService:
         Tracks search execution latency in milliseconds.
         """
         start_time = time.perf_counter()
-
         if collection_name not in self._collections:
             raise KeyError(f"Collection '{collection_name}' not found.")
-        
+
         if not self._collections[collection_name].get("documents"):
             elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
             return VectorSearchResponse(
@@ -277,11 +282,9 @@ class VectorStoreService:
                 query=query,
                 results=[],
                 total_candidates=0,
-                latency_ms=elapsed_ms
+                latency_ms=elapsed_ms,
             )
-
         target_vector: List[float]
-
         if query_vector is not None:
             target_vector = query_vector
         elif query is not None:
@@ -289,26 +292,23 @@ class VectorStoreService:
                 raise ValueError("EmbeddingsService required to vectorize search query string.")
             target_vector = await embeddings_service.generate_embedding(
                 text=query,
-                task_type="RETRIEVAL_QUERY"
+                task_type="RETRIEVAL_QUERY",
             )
         else:
             raise ValueError("Either query or query_vector must be supplied.")
-
         results = self.search(
             collection_name=collection_name,
             query_vector=target_vector,
             top_k=top_k,
             min_score=min_score,
-            filter_metadata=filter_metadata
+            filter_metadata=filter_metadata,
         )
-
         elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
         total_candidates = len(self._collections[collection_name].get("documents", {}))
-
         return VectorSearchResponse(
             collection_name=collection_name,
             query=query,
             results=results,
             total_candidates=total_candidates,
-            latency_ms=elapsed_ms
+            latency_ms=elapsed_ms,
         )
