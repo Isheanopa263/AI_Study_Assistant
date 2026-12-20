@@ -144,12 +144,10 @@ export const authApi = {
     );
     return response.data;
   },
-
   async register(data: RegisterRequest): Promise<User> {
     const response = await apiClient.post<User>("/auth/register", data);
     return response.data;
   },
-
   async getMe(): Promise<User> {
     const response = await apiClient.get<User>("/auth/me");
     return response.data;
@@ -164,7 +162,6 @@ export const healthApi = {
     const response = await apiClient.get<HealthResponse>("/health");
     return response.data;
   },
-
   async getResilienceStatus(): Promise<ResilienceStatus> {
     const response = await apiClient.get<ResilienceStatus>(
       "/chat/resilience/status",
@@ -181,7 +178,6 @@ export const personasApi = {
     const response = await apiClient.get<PersonaListResponse>("/personas");
     return response.data;
   },
-
   async getById(personaId: string): Promise<Persona> {
     const response = await apiClient.get<Persona>(`/personas/${personaId}`);
     return response.data;
@@ -197,7 +193,6 @@ export const adaptiveApi = {
       await apiClient.get<AdaptiveProfileResponse>("/adaptive/profile");
     return response.data;
   },
-
   async updateProfile(
     data: UpdateAdaptiveProfileRequest,
   ): Promise<AdaptiveProfileResponse> {
@@ -207,7 +202,6 @@ export const adaptiveApi = {
     );
     return response.data;
   },
-
   async getRecommendations(): Promise<AdaptiveRecommendation[]> {
     const response = await apiClient.get<AdaptiveRecommendation[]>(
       "/adaptive/recommendations",
@@ -223,7 +217,6 @@ export const documentsApi = {
   async upload(file: File): Promise<DocumentUploadResponse> {
     const formData = new FormData();
     formData.append("file", file);
-
     const response = await apiClient.post<RawBackendDocument>(
       "/documents/upload-and-index",
       formData,
@@ -233,7 +226,6 @@ export const documentsApi = {
         },
       },
     );
-
     const doc = normalizeDocument(response.data);
     return {
       document_id: doc.id,
@@ -244,7 +236,6 @@ export const documentsApi = {
       message: "Document uploaded and indexed successfully.",
     };
   },
-
   async list(
     skip: number = 0,
     limit: number = 50,
@@ -259,11 +250,9 @@ export const documentsApi = {
     }>("/documents/", {
       params: { page, limit },
     });
-
     const docs = (response.data.documents || []).map(normalizeDocument);
     const totalCount =
       response.data.total ?? response.data.total_count ?? docs.length;
-
     return {
       documents: docs,
       total_count: totalCount,
@@ -272,28 +261,45 @@ export const documentsApi = {
       limit: response.data.limit ?? limit,
     };
   },
-
   async getById(documentId: string): Promise<DocumentDetailResponse> {
-    const response = await apiClient.get<
-      RawBackendDocument | DocumentDetailResponse
-    >(`/documents/${documentId}`);
+    const [docRes, chunksRes] = await Promise.all([
+      apiClient.get<RawBackendDocument>(`/documents/${documentId}`),
+      apiClient
+        .get<{
+          document_id: string;
+          total_chunks: number;
+          chunks: Array<{
+            id?: string;
+            chunk_id?: string;
+            document_id?: string;
+            text?: string;
+            text_content?: string;
+            chunk_index?: number;
+            estimated_tokens?: number;
+            token_count?: number;
+          }>;
+        }>(`/documents/${documentId}/chunks`)
+        .catch(() => ({
+          data: { document_id: documentId, total_chunks: 0, chunks: [] },
+        })),
+    ]);
 
-    if ("document" in response.data && "chunks" in response.data) {
-      return {
-        document: normalizeDocument(
-          response.data.document as unknown as RawBackendDocument,
-        ),
-        chunks: response.data.chunks || [],
-      };
-    }
+    const doc = normalizeDocument(docRes.data);
+    const rawChunks = chunksRes.data?.chunks || [];
+    const normalizedChunks = rawChunks.map((c, idx) => ({
+      chunk_id: c.chunk_id || c.id || `chunk-${idx}`,
+      document_id: documentId,
+      chunk_index: c.chunk_index ?? idx,
+      text_content: c.text_content || c.text || "",
+      token_count: c.token_count ?? c.estimated_tokens ?? 0,
+      has_embedding: true,
+    }));
 
-    const doc = normalizeDocument(response.data as RawBackendDocument);
     return {
       document: doc,
-      chunks: [],
+      chunks: normalizedChunks,
     };
   },
-
   async delete(
     documentId: string,
   ): Promise<{ message: string; document_id: string }> {
@@ -303,7 +309,6 @@ export const documentsApi = {
       document_id: documentId,
     };
   },
-
   async reindex(
     documentId: string,
   ): Promise<{ message: string; document_id: string }> {
@@ -343,18 +348,15 @@ export const chatApi = {
     >("/chat/sessions", {
       params: { page, limit },
     });
-
     const rawList = Array.isArray(response.data)
       ? response.data
       : response.data.sessions || [];
     const sessions = rawList.map(normalizeSession);
-
     return {
       sessions,
       total_count: sessions.length,
     };
   },
-
   async createSession(
     request: CreateSessionRequest = {},
   ): Promise<ChatSession> {
@@ -364,14 +366,12 @@ export const chatApi = {
     });
     return normalizeSession(response.data);
   },
-
   async getSession(sessionId: string): Promise<ChatSession> {
     const response = await apiClient.get<RawBackendSession>(
       `/chat/sessions/${sessionId}`,
     );
     return normalizeSession(response.data);
   },
-
   async deleteSession(
     sessionId: string,
   ): Promise<{ message: string; session_id: string }> {
@@ -381,7 +381,6 @@ export const chatApi = {
       session_id: sessionId,
     };
   },
-
   async getMessages(
     sessionId: string,
     skip: number = 0,
@@ -396,7 +395,6 @@ export const chatApi = {
     );
     return (response.data || []).map(normalizeMessage);
   },
-
   async sendMessage(
     sessionId: string,
     request: SendMessageRequest,
@@ -406,8 +404,6 @@ export const chatApi = {
     >(`/chat/sessions/${sessionId}/messages`, {
       content: request.content,
     });
-
-    // If backend returns a composite SendMessageResponse
     if ("assistant_message" in response.data) {
       return {
         user_message: normalizeMessage(
@@ -420,8 +416,6 @@ export const chatApi = {
         detected_topics: response.data.detected_topics || [],
       };
     }
-
-    // Backend returns MessageResponse directly for the assistant reply
     const assistantMsg = normalizeMessage(response.data as RawBackendMessage);
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -431,14 +425,12 @@ export const chatApi = {
       content: request.content,
       created_at: new Date().toISOString(),
     };
-
     return {
       user_message: userMsg,
       assistant_message: assistantMsg,
       citations: assistantMsg.citations || [],
     };
   },
-
   /**
    * Consumes SSE token stream for real-time typewriter output.
    */
@@ -456,27 +448,21 @@ export const chatApi = {
       },
       body: JSON.stringify({ content }),
     });
-
     if (!response.ok) {
       throw new Error(`Streaming request failed: ${response.statusText}`);
     }
-
     const reader = response.body?.getReader();
     if (!reader) {
       throw new Error("Unable to initialize response stream reader.");
     }
-
     const decoder = new TextDecoder();
     let buffer = "";
-
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n\n");
       buffer = lines.pop() || "";
-
       for (const line of lines) {
         const cleanLine = line.trim();
         if (cleanLine.startsWith("data: ")) {
@@ -487,7 +473,7 @@ export const chatApi = {
               onChunk(data.chunk);
             }
           } catch {
-            // Ignore partial chunks or parse errors on closing frames
+            // Ignore partial chunks
           }
         }
       }

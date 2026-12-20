@@ -5,7 +5,6 @@
  * Displays extracted text segments, token metrics, and embedding states.
  * ============================================================================
  */
-
 import React, { useState, useEffect, useCallback } from "react";
 import { DocumentDetailResponse } from "../types/api";
 import { documentsApi } from "../api/services";
@@ -75,6 +74,12 @@ export const ChunkInspectorModal: React.FC<ChunkInspectorModalProps> = ({
     }, 2000);
   };
 
+  const documentName =
+    detail?.document?.filename ||
+    detail?.document?.title ||
+    "Document Chunk Inspector";
+  const chunksCount = detail?.chunks?.length || 0;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#052D1B]/70 backdrop-blur-xs select-none">
       <div className="bg-white dark:bg-[#073B25] border border-[#DEDCCF] dark:border-[#052D1B] rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in duration-150">
@@ -86,14 +91,13 @@ export const ChunkInspectorModal: React.FC<ChunkInspectorModalProps> = ({
             </div>
             <div className="truncate">
               <h3 className="text-[17px] font-bold text-white truncate leading-tight">
-                {detail?.document?.filename || "Document Chunk Inspector"}
+                {documentName}
               </h3>
               <p className="text-[12px] text-[#B7D82D]">
-                {detail?.chunks?.length || 0} Vector Embeddings Indexed
+                {chunksCount} Vector Embeddings Indexed
               </p>
             </div>
           </div>
-
           <button
             type="button"
             onClick={onClose}
@@ -118,7 +122,7 @@ export const ChunkInspectorModal: React.FC<ChunkInspectorModalProps> = ({
               <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <span className="text-sm font-medium">{error}</span>
             </div>
-          ) : detail?.chunks?.length === 0 ? (
+          ) : chunksCount === 0 ? (
             <div className="py-12 text-center text-[#777C76] dark:text-[#F1EBD9]/70 text-sm">
               No chunks generated for this document yet.
             </div>
@@ -135,19 +139,16 @@ export const ChunkInspectorModal: React.FC<ChunkInspectorModalProps> = ({
                       <Hash className="w-3 h-3 text-[#D6A928]" />
                       <span>Chunk {chunk.chunk_index + 1}</span>
                     </span>
-
                     <span className="text-xs text-[#777C76] dark:text-[#F1EBD9]/60 font-medium">
                       {chunk.token_count} Tokens
                     </span>
                   </div>
-
                   <div className="flex items-center space-x-2">
                     {/* Embedding Indicator Badge */}
                     <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-[#B7D82D]/15 border border-[#B7D82D]/40 text-[11px] font-semibold text-[#073B25] dark:text-[#B7D82D]">
                       <Sparkles className="w-3 h-3 text-[#B7D82D]" />
                       <span>768d Vector Ready</span>
                     </span>
-
                     {/* Copy Snippet Button */}
                     <button
                       type="button"
@@ -165,7 +166,6 @@ export const ChunkInspectorModal: React.FC<ChunkInspectorModalProps> = ({
                     </button>
                   </div>
                 </div>
-
                 {/* Chunk Text Content */}
                 <p className="text-[13px] text-[#252A26] dark:text-[#FAF7ED] leading-relaxed whitespace-pre-wrap font-mono bg-[#FAF7ED] dark:bg-[#052D1B] p-3 rounded-lg border border-[#DEDCCF] dark:border-[#777C76]/20">
                   {chunk.text_content}
@@ -179,9 +179,10 @@ export const ChunkInspectorModal: React.FC<ChunkInspectorModalProps> = ({
         <div className="bg-white dark:bg-[#073B25] px-6 py-3.5 border-t border-[#DEDCCF] dark:border-[#052D1B] flex items-center justify-between text-xs text-[#777C76] dark:text-[#F1EBD9]/70">
           <div className="flex items-center space-x-2">
             <FileText className="w-4 h-4 text-[#D6A928]" />
-            <span>Format: {detail?.document?.file_type?.toUpperCase()}</span>
+            <span>
+              Format: {(detail?.document?.file_type || "docx").toUpperCase()}
+            </span>
           </div>
-
           <button
             type="button"
             onClick={onClose}

@@ -188,27 +188,42 @@ class VectorStoreService:
         self._save_collection_to_disk(collection_name)
         return len(documents)
 
-    def get_document_chunks(self, collection_name: str, document_id: str) -> List[Dict[str, Any]]:
+    def get_document_chunks(
+        self, collection_name: Optional[str] = None, document_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
         """
         Retrieve and sort all indexed text chunks for a given document_id.
+        Searches the target collection first, falling back to all collections if needed.
         """
-        if collection_name not in self._collections:
+        if not document_id:
             return []
-        collection = self._collections[collection_name]
         matching_chunks: List[Dict[str, Any]] = []
-        for chunk_id, chunk_data in collection.get("documents", {}).items():
-            meta = chunk_data.get("metadata", {})
-            if meta.get("document_id") == document_id:
-                matching_chunks.append({
-                    "id": chunk_id,
-                    "chunk_id": chunk_id,
-                    "document_id": document_id,
-                    "text": chunk_data.get("text", ""),
-                    "chunk_index": meta.get("chunk_index", 0),
-                    "total_chunks": meta.get("total_chunks", 0),
-                    "estimated_tokens": meta.get("estimated_tokens", 0),
-                    "metadata": meta,
-                })
+        collections_to_search = []
+        if collection_name and collection_name in self._collections:
+            collections_to_search.append(self._collections[collection_name])
+        for name, coll in self._collections.items():
+            if not collection_name or name != collection_name:
+                collections_to_search.append(coll)
+
+        for coll in collections_to_search:
+            for chunk_id, chunk_data in coll.get("documents", {}).items():
+                meta = chunk_data.get("metadata", {})
+                if str(meta.get("document_id")) == str(document_id):
+                    matching_chunks.append({
+                        "id": chunk_id,
+                        "chunk_id": chunk_id,
+                        "document_id": str(document_id),
+                        "text": chunk_data.get("text", ""),
+                        "text_content": chunk_data.get("text", ""),
+                        "chunk_index": meta.get("chunk_index", 0),
+                        "total_chunks": meta.get("total_chunks", 0),
+                        "estimated_tokens": meta.get("estimated_tokens", 0),
+                        "token_count": meta.get("estimated_tokens", 0),
+                        "metadata": meta,
+                    })
+            if matching_chunks:
+                break
+
         matching_chunks.sort(key=lambda c: c.get("chunk_index", 0))
         return matching_chunks
 
