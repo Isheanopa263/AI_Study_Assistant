@@ -279,3 +279,79 @@ class SessionCompleteResponse(BaseModel):
     message: str
 
     model_config = ConfigDict(from_attributes=True)
+    
+    
+# ==========================================
+# Study Session & Queue Schemas (Phase 5, Lesson 4)
+# ==========================================
+
+class StudyQueueResponse(BaseModel):
+    """Assembled study queue for a deck session."""
+    deck_id: str
+    total_due: int
+    overdue_count: int
+    new_count: int
+    queue: List[FlashcardResponse]
+
+
+class StudySessionStartRequest(BaseModel):
+    """Payload to initiate an active study session."""
+    max_new_cards: Optional[int] = Field(default=20, ge=0, le=100, description="Max new unstudied cards to include")
+    max_review_cards: Optional[int] = Field(default=50, ge=1, le=200, description="Max review cards to include")
+
+
+class StudySessionResponse(BaseModel):
+    """Active study session status."""
+    session_id: str
+    deck_id: str
+    user_id: str
+    total_cards: int
+    cards_remaining: int
+    cards_reviewed: int
+    correct_count: int
+    lapse_count: int
+    is_completed: bool
+    started_at: datetime
+    completed_at: Optional[datetime] = None
+    queue: List[FlashcardResponse] = Field(default_factory=list)
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SessionReviewRequest(BaseModel):
+    """Payload submitted when reviewing a card within an active session."""
+    card_id: str = Field(..., description="Public UUID of the card reviewed")
+    rating: ReviewRating = Field(..., description="SM-2 rating from 1 to 5")
+    time_spent_seconds: Optional[int] = Field(default=0, ge=0, description="Time spent reviewing this card")
+
+
+class SessionReviewResponse(BaseModel):
+    """Response returned after submitting a review inside an active session."""
+    session_id: str
+    card_id: str
+    rating: ReviewRating
+    ease_factor: float
+    interval_days: int
+    repetitions: int
+    next_review: datetime
+    requeued_in_session: bool
+    cards_remaining: int
+    message: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SessionCompleteResponse(BaseModel):
+    """Summary metrics returned upon completing a study session."""
+    session_id: str
+    deck_id: str
+    total_cards: int
+    cards_reviewed: int
+    correct_count: int
+    lapse_count: int
+    accuracy_percentage: float
+    duration_seconds: int
+    completed_at: datetime
+    message: str
+
+    model_config = ConfigDict(from_attributes=True)

@@ -21,7 +21,14 @@ from app.schemas.flashcards import (
     SM2ReviewResponse,
     AIGenerateCardsRequest,
     AIGenerateCardsResponse,
+    SessionCompleteResponse,
+    SessionReviewRequest,
+    SessionReviewResponse,
+    StudyQueueResponse,
+    StudySessionResponse,
+    StudySessionStartRequest,
 )
+from app.services.study_session_service import StudySessionService
 from app.services.ai_flashcard_service import AIFlashcardService
 from app.services.vector_store_service import VectorStoreService
 from app.services.flashcard_service import FlashcardService
@@ -332,3 +339,107 @@ async def generate_flashcards(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Flashcard generation failed: {str(e)}",
         )
+        
+def get_study_session_service(db=Depends(get_db)) -> StudySessionService:
+    """Dependency provider for StudySessionService."""
+    return StudySessionService(db)
+
+
+# =============================================================================
+# Study Queue & Session Management Endpoints
+# =============================================================================
+
+@router.get(
+    "/decks/{deck_id}/queue",
+    response_model=StudyQueueResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get prioritized study queue for a deck",
+)
+async def get_study_queue(
+    deck_id: str,
+    max_new: int = Query(20, ge=0, le=100),
+    max_review: int = Query(50, ge=1, le=200),
+    user_id: str = Depends(get_optional_user_id),
+    session_service: StudySessionService = Depends(get_study_session_service),
+):
+    """Assembles the prioritized study queue of overdue and new cards."""
+    queue, overdue_count, new_count = await session_service.get_study_queue(
+        user_id=user_id, deck_id=deck_id, max_new=max_new, max_review=max_review
+    )
+    return StudyQueueResponse(
+        deck_id=deck_id,
+        total_due=len(queue),
+        overdue_count=overdue_count,
+        new_count=new_count,
+        queue=queue,
+    )
+
+
+@router.post(
+    "/decks/{deck_id}/session/start",
+    response_model=StudySessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Start an active study session",
+)
+async def start_study_session(
+    deck_id: str,
+    request: Optional[StudySessionStartRequest] = None,
+    user_id: str = Depends(get_optional_user_id),
+    session_service: StudySessionService = Depends(get_study_session_service),
+):
+    """Initializes a new study session with prioritized cards."""
+    max_new = request.max_new_cards if request else 20
+    max_review = request.max_review_cards if request else 50
+    try:
+        session = await session_service.start_session(
+            user_id=user_id, deck_id=deck_id, max_new=max_new, max_review=max_review
+        )
+        return session
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post(
+    "/sessions/{session_id}/review",
+    response_model=SessionReviewResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Submit a card review inside an active session",
+)
+async def review_card_in_session(
+    session_id: str,
+    review_in: SessionReviewRequest,
+    user_id: str = Depends(get_optional_user_id),
+    session_service: StudySessionService = Depends(get_study_session_service),
+):
+    """
+    Submits a card grade within an active session. Updates card SM-2 values,
+    logs review audit history, and re-queues card if grade < 3.
+    """
+    try:
+        return await session_service.record_session_review(
+            user_id=user_id,
+            session_id=session_id,
+            card_id=review_in.card_id,
+            rating=review_in.rating,
+            time_spent_seconds=review_in.time_spent_seconds or 0,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post(
+    "/sessions/{session_id}/complete",
+    response_model=SessionCompleteResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Conclude a study session and get summary statistics",
+)
+async def complete_study_session(
+    session_id: str,
+    user_id: str = Depends(get_optional_user_id),
+    session_service: StudySessionService = Depends(get_study_session_service),
+):
+    """Finalizes an active study session and returns accuracy, card counts, and duration."""
+    try:
+        return await session_service.complete_session(user_id=user_id, session_id=session_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
