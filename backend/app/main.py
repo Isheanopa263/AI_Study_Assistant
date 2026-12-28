@@ -22,6 +22,7 @@ from app.api.rag import router as rag_router
 from app.api.persona import router as persona_router
 from app.api.guardrails import router as guardrails_router
 from app.api.adaptive import router as adaptive_router
+from app.api.flashcards import router as flashcards_router
 from app.config import settings
 from app.core.database import lifespan
 from app.core.exceptions import motor_exception_handler, register_exception_handlers
@@ -69,7 +70,8 @@ def create_application() -> FastAPI:
     application.include_router(guardrails_router)
     application.include_router(adaptive_router)
     application.include_router(chunks_router)
-
+    application.include_router(flashcards_router)
+    
     logger.info(
         "Application ready. name=%s version=%s debug=%s origins=%s",
         settings.APP_NAME,
