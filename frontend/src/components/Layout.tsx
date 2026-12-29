@@ -17,26 +17,14 @@ export const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [dismissBanner, setDismissBanner] = useState<boolean>(false);
 
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    return (
-      localStorage.getItem("theme") === "dark" ||
-      (!("theme" in localStorage) &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches)
-    );
-  });
-
+  // Dark mode temporarily disabled: enforce solid light brand theme
+  const darkMode = false;
   const location = useLocation();
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (darkMode) {
-      root.classList.add("dark");
-      localStorage.setItem("theme", "dark");
-    } else {
-      root.classList.remove("dark");
-      localStorage.setItem("theme", "light");
-    }
-  }, [darkMode]);
+    document.documentElement.classList.remove("dark");
+    localStorage.setItem("theme", "light");
+  }, []);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -47,7 +35,7 @@ export const Layout: React.FC = () => {
   };
 
   const toggleDarkMode = () => {
-    setDarkMode((prev) => !prev);
+    // Temporarily disabled
   };
 
   return (

@@ -13,6 +13,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ChatPage } from "./pages/ChatPage";
+import { FlashcardsPage } from "./pages/FlashcardsPage";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NetworkStatusIndicator } from "./components/NetworkStatusIndicator";
 import { PageLoadingFallback } from "./components/PageLoadingFallback";
@@ -176,6 +177,16 @@ export const App: React.FC = () => {
                     <ProtectedRoute requireAuth={true}>
                       <ErrorBoundary fallbackTitle="Analytics View Error">
                         <WorkspaceDashboard />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/flashcards"
+                  element={
+                    <ProtectedRoute requireAuth={false}>
+                      <ErrorBoundary fallbackTitle="Flashcard Decks Error">
+                        <FlashcardsPage />
                       </ErrorBoundary>
                     </ProtectedRoute>
                   }

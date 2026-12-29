@@ -3,7 +3,8 @@
  * ============================================================================
  * Application Navigation & Chat Session Drawer.
  * Loads live chat sessions, handles new session creation, and provides
- * links to Workspace, Document Vault, and Adaptive Analytics.
+ * links to Workspace, Document Vault, Flashcard Decks, and Adaptive Analytics.
+ * Strictly adheres to solid brand design system with zero gradients.
  * ============================================================================
  */
 
@@ -15,6 +16,7 @@ import { useAuth } from "../context/AuthContext";
 import {
   MessageSquare,
   FolderOpen,
+  Layers,
   BarChart3,
   Plus,
   Trash2,
@@ -33,7 +35,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
   const { sessionId: activeSessionId } = useParams<{ sessionId?: string }>();
-
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState<boolean>(true);
   const [isCreatingSession, setIsCreatingSession] = useState<boolean>(false);
@@ -65,7 +66,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
    * Creates a new chat session and redirects to its active route.
    */
   const handleCreateSession = () => {
-    // Deferred Session Creation: Navigate to standby chat route without database write
     navigate("/chat");
     onClose();
   };
@@ -79,19 +79,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   ) => {
     e.preventDefault();
     e.stopPropagation();
-
     if (
       !window.confirm("Are you sure you want to delete this study session?")
     ) {
       return;
     }
-
     try {
       setDeletingSessionId(targetSessionId);
       await chatApi.deleteSession(targetSessionId);
       setSessions((prev) => prev.filter((s) => s.id !== targetSessionId));
-
-      // If active session was deleted, navigate to chat root
       if (activeSessionId === targetSessionId) {
         navigate("/chat");
       }
@@ -181,6 +177,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           </NavLink>
 
           <NavLink
+            to="/flashcards"
+            onClick={onClose}
+            className={({ isActive }) =>
+              `flex items-center space-x-3 px-3 py-2.5 rounded-xl text-[14px] font-medium transition-colors ${
+                isActive
+                  ? "bg-[#B7D82D]/20 text-[#073B25] dark:bg-[#B7D82D] dark:text-[#073B25] font-semibold"
+                  : "text-[#252A26] dark:text-[#F1EBD9] hover:bg-[#F1EBD9] dark:hover:bg-[#052D1B]"
+              }`
+            }
+          >
+            <Layers className="w-4 h-4 text-[#D6A928]" />
+            <span>Flashcard Decks</span>
+          </NavLink>
+
+          <NavLink
             to="/analytics"
             onClick={onClose}
             className={({ isActive }) =>
@@ -223,7 +234,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             sessions.map((session) => {
               const isActive = activeSessionId === session.id;
               const isDeleting = deletingSessionId === session.id;
-
               return (
                 <div
                   key={session.id}
@@ -239,13 +249,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 >
                   <div className="flex items-center space-x-2.5 truncate mr-2">
                     <MessageSquare
-                      className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-[#D6A928] dark:text-[#073B25]" : "text-[#777C76]"}`}
+                      className={`w-4 h-4 flex-shrink-0 ${
+                        isActive
+                          ? "text-[#D6A928] dark:text-[#073B25]"
+                          : "text-[#777C76]"
+                      }`}
                     />
                     <span className="truncate">
                       {session.title || "Untitled Session"}
                     </span>
                   </div>
-
                   {/* Delete Button (Visible on Hover / Active) */}
                   <button
                     type="button"
@@ -274,7 +287,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         {/* Footer Info */}
         <div className="p-3 border-t border-[#DEDCCF] dark:border-[#052D1B] bg-[#FAF7ED] dark:bg-[#052D1B] text-center">
           <p className="text-[11px] text-[#777C76] dark:text-[#F1EBD9]/60 font-medium">
-            AI Study Assistant &middot; Phase 4
+            AI Study Assistant &middot; Phase 5
           </p>
         </div>
       </aside>

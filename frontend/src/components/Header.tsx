@@ -70,7 +70,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right: Theme Toggle & Profile / Guest Actions */}
       <div className="flex items-center space-x-2.5 sm:space-x-3">
-        {/* Theme Toggle */}
+        {/* Theme Toggle 
         <button
           type="button"
           onClick={onToggleDarkMode}
@@ -84,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({
             <Moon className="w-4 h-4" />
           )}
         </button>
-
+      */}
         {isAuthenticated ? (
           <>
             {/* Authenticated User Pill */}
