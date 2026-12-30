@@ -1,3 +1,5 @@
+// frontend/src/App.tsx
+
 import React, { Suspense } from "react";
 import {
   BrowserRouter as Router,
@@ -14,9 +16,11 @@ import { DocumentsPage } from "./pages/DocumentsPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ChatPage } from "./pages/ChatPage";
 import { FlashcardsPage } from "./pages/FlashcardsPage";
+import { DeckInspectorPage } from "./pages/DeckInspectorPage";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NetworkStatusIndicator } from "./components/NetworkStatusIndicator";
 import { PageLoadingFallback } from "./components/PageLoadingFallback";
+import { StudySessionPage } from "./pages/StudySessionPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import {
   BookOpen,
@@ -28,7 +32,6 @@ import {
 
 const WorkspaceDashboard: React.FC = () => {
   const { user, isGuest } = useAuth();
-
   return (
     <div className="flex-1 max-w-5xl w-full mx-auto p-6 sm:p-8 flex flex-col justify-center font-sans">
       <div className="bg-white dark:bg-[#073B25] border border-[#DEDCCF] dark:border-[#052D1B] rounded-2xl p-8 shadow-md">
@@ -45,7 +48,6 @@ const WorkspaceDashboard: React.FC = () => {
             </>
           )}
         </div>
-
         <h2 className="text-2xl font-bold text-[#073B25] dark:text-white mb-2">
           {isGuest
             ? "Welcome to the Conversational Study Assistant!"
@@ -56,7 +58,6 @@ const WorkspaceDashboard: React.FC = () => {
             ? "You are studying in Guest Mode. You can ask questions and interact with Socratic AI personas immediately. Create a free account anytime to store vector documents and save learning mastery."
             : "Your credentials have been securely hydrated from FastAPI. Your documents, sessions, and mastery profile are synchronized."}
         </p>
-
         {/* Feature Highlights Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           <div className="p-4 bg-[#FAF7ED] dark:bg-[#052D1B] border border-[#DEDCCF] dark:border-[#777C76]/30 rounded-xl">
@@ -70,7 +71,6 @@ const WorkspaceDashboard: React.FC = () => {
               Socratic Tutor
             </div>
           </div>
-
           <div className="p-4 bg-[#FAF7ED] dark:bg-[#052D1B] border border-[#DEDCCF] dark:border-[#777C76]/30 rounded-xl">
             <div className="text-[#B7D82D] mb-2">
               <BookOpen className="w-5 h-5" />
@@ -82,7 +82,6 @@ const WorkspaceDashboard: React.FC = () => {
               Ready for Ingestion
             </div>
           </div>
-
           <div className="p-4 bg-[#FAF7ED] dark:bg-[#052D1B] border border-[#DEDCCF] dark:border-[#777C76]/30 rounded-xl">
             <div className="text-[#D6A928] mb-2">
               <Sparkles className="w-5 h-5" />
@@ -95,7 +94,6 @@ const WorkspaceDashboard: React.FC = () => {
             </div>
           </div>
         </div>
-
         {isGuest && (
           <div className="p-4 bg-[#FAF7ED] dark:bg-[#052D1B] border border-[#D6A928]/40 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
@@ -191,7 +189,29 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+                <Route
+                  path="/flashcards/deck/:deckId"
+                  element={
+                    <ProtectedRoute requireAuth={false}>
+                      <ErrorBoundary fallbackTitle="Deck Inspector Error">
+                        <DeckInspectorPage />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
               </Route>
+
+              {/* Distraction-Free Study Session Surface */}
+              <Route
+                path="/flashcards/:deckId/study"
+                element={
+                  <ProtectedRoute requireAuth={false}>
+                    <ErrorBoundary fallbackTitle="Study Session Error">
+                      <StudySessionPage />
+                    </ErrorBoundary>
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Default Redirection to Chat Workspace */}
               <Route path="/" element={<Navigate to="/chat" replace />} />

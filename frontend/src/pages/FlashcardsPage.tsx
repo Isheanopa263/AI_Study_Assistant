@@ -1,381 +1,372 @@
-/**
- * FlashcardsPage: Primary study deck management vault.
- * Displays spaced repetition telemetry, subject taxonomy filter tabs,
- * real-time deck search, and deck creation modals.
- */
-
-import React, { useEffect, useMemo, useState } from "react";
+// frontend/src/pages/FlashcardsPage.tsx
+import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  BookOpen,
-  Brain,
-  Calendar,
-  Clock,
   Layers,
   Plus,
-  Search,
   Sparkles,
-  Trophy,
+  Search,
+  BookOpen,
+  Calendar,
+  Award,
+  Loader2,
   AlertCircle,
-  X,
 } from "lucide-react";
-
-import { flashcardsApi } from "../api/flashcardsApi";
-import { CreateDeckModal } from "../components/CreateDeckModal";
+import { FlashcardDeck } from "../types/flashcard";
+import { getDecks, deleteDeck, createDeck } from "../api/flashcardsApi";
 import { DeckCard } from "../components/DeckCard";
-import { CreateDeckRequest, FlashcardDeck } from "../types/flashcard";
+import { CreateDeckModal } from "../components/CreateDeckModal";
+import { AIGeneratorModal } from "../components/AIGeneratorModal";
 
 export const FlashcardsPage: React.FC = () => {
   const navigate = useNavigate();
 
-  // State Management
+  // State
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [selectedSubject, setSelectedSubject] = useState<string>("All");
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const [subjectFilter, setSubjectFilter] = useState<string>("all");
 
-  // Initial Load
-  useEffect(() => {
-    loadDecks();
-  }, []);
+  // Modals
+  const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
+  const [isAIGeneratorOpen, setIsAIGeneratorOpen] = useState<boolean>(false);
+  const [selectedDeckForAI, setSelectedDeckForAI] = useState<string | null>(
+    null,
+  );
 
-  const loadDecks = async () => {
+  // Fetch all user decks
+  const fetchDecks = async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      const data = await flashcardsApi.listDecks();
+      const data = await getDecks();
       setDecks(data);
-    } catch (err: any) {
-      setError(
-        err?.response?.data?.detail ||
-          "Failed to load study decks. Please try again.",
-      );
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to fetch flashcard decks";
+      setError(msg);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
-  // Subject Taxonomy Extraction
-  const subjects = useMemo(() => {
-    const unique = new Set<string>();
-    decks.forEach((d) => {
-      if (d.subject) unique.add(d.subject);
-    });
-    return ["All", ...Array.from(unique)];
-  }, [decks]);
+  useEffect(() => {
+    fetchDecks();
+  }, []);
 
-  // Telemetry Aggregations
-  const telemetry = useMemo(() => {
+  // Handle deck deletion
+  const handleDeleteDeck = async (deckId: string) => {
+    if (!window.confirm("Are you sure you want to delete this deck?")) return;
+    try {
+      await deleteDeck(deckId);
+      setDecks((prev) => prev.filter((d) => (d.deck_id || d.id) !== deckId));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to delete deck";
+      setError(msg);
+    }
+  };
+
+  // Filtered decks computation
+  const filteredDecks = useMemo(() => {
+    return decks.filter((deck) => {
+      const q = searchQuery.toLowerCase().trim();
+      const titleMatch = deck.title.toLowerCase().includes(q);
+      const descMatch = deck.description?.toLowerCase().includes(q) ?? false;
+      const subjectMatch = deck.subject?.toLowerCase().includes(q) ?? false;
+      const tagMatch =
+        deck.tags?.some((t) => t.toLowerCase().includes(q)) ?? false;
+
+      const matchesSearch =
+        !q || titleMatch || descMatch || subjectMatch || tagMatch;
+      const matchesSubject =
+        subjectFilter === "all" ||
+        (deck.subject &&
+          deck.subject.toLowerCase() === subjectFilter.toLowerCase()) ||
+        (deck.tags &&
+          deck.tags.some(
+            (t) => t.toLowerCase() === subjectFilter.toLowerCase(),
+          ));
+
+      return matchesSearch && matchesSubject;
+    });
+  }, [decks, searchQuery, subjectFilter]);
+
+  // Aggregate Vault Metrics
+  const metrics = useMemo(() => {
     const totalDecks = decks.length;
-    const totalCards = decks.reduce((acc, d) => acc + (d.card_count || 0), 0);
-    const totalDue = decks.reduce((acc, d) => acc + (d.due_count || 0), 0);
+    const totalCards = decks.reduce(
+      (acc, d) => acc + (d.card_count ?? d.total_cards ?? 0),
+      0,
+    );
+    const totalDue = decks.reduce((acc, d) => acc + (d.due_count ?? 0), 0);
     const avgMastery =
       totalDecks > 0
         ? Math.round(
-            (decks.reduce((acc, d) => acc + (d.mastery_percentage || 0), 0) /
-              totalDecks) *
-              10,
-          ) / 10
+            decks.reduce(
+              (acc, d) => acc + (d.mastery_percentage ?? d.target_mastery ?? 0),
+              0,
+            ) / totalDecks,
+          )
         : 0;
-
     return { totalDecks, totalCards, totalDue, avgMastery };
   }, [decks]);
 
-  // Filtered Decks
-  const filteredDecks = useMemo(() => {
-    return decks.filter((deck) => {
-      const matchesSubject =
-        selectedSubject === "All" || deck.subject === selectedSubject;
-      const q = searchQuery.toLowerCase().trim();
-      const matchesQuery =
-        !q ||
-        deck.title.toLowerCase().includes(q) ||
-        (deck.description && deck.description.toLowerCase().includes(q)) ||
-        (deck.subject && deck.subject.toLowerCase().includes(q));
-
-      return matchesSubject && matchesQuery;
+  // Unique subject/tag list for filter dropdown
+  const subjects = useMemo(() => {
+    const set = new Set<string>();
+    decks.forEach((d) => {
+      if (d.subject && d.subject.trim()) {
+        set.add(d.subject.trim());
+      }
+      if (d.tags && Array.isArray(d.tags)) {
+        d.tags.forEach((t) => {
+          if (t && t.trim()) set.add(t.trim());
+        });
+      }
     });
-  }, [decks, selectedSubject, searchQuery]);
-
-  // Handlers
-  const handleCreateDeck = async (formData: CreateDeckRequest) => {
-    try {
-      const newDeck = await flashcardsApi.createDeck(formData);
-      setDecks((prev) => [newDeck, ...prev]);
-      setIsCreateModalOpen(false);
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || "Could not create deck.");
-    }
-  };
-
-  const handleDeleteDeck = async (deckId: string) => {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this deck and all of its cards?",
-      )
-    ) {
-      return;
-    }
-    try {
-      await flashcardsApi.deleteDeck(deckId);
-      setDecks((prev) => prev.filter((d) => d.deck_id !== deckId));
-    } catch (err: any) {
-      alert("Failed to delete deck.");
-    }
-  };
-
-  const handleStudyDeck = (deckId: string) => {
-    navigate(`/flashcards/${deckId}/study`);
-  };
+    return Array.from(set);
+  }, [decks]);
 
   return (
-    <div className="flex-1 overflow-y-auto min-h-0 bg-[#FAF7ED] dark:bg-[#052D1B] text-[#252A26] dark:text-[#FAF7ED]">
-      {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Header Title Section */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#DEDCCF] pb-6">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-[#073B25] text-[#FFFFFF] rounded-lg">
-                <Layers className="w-6 h-6" />
-              </div>
-              <h1 className="text-3xl font-bold tracking-tight text-[#073B25]">
-                Flashcards & Spaced Repetition
-              </h1>
+    <div className="flex-1 h-full overflow-y-auto bg-[#FAF7ED] text-[#252A26] pb-16">
+      {/* Top Banner / Hero */}
+      <div className="bg-[#073B25] text-white px-6 py-8 border-b-4 border-[#B7D82D]">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#052D1B] border border-[#B7D82D]/40 text-[#B7D82D] text-xs font-bold tracking-wider uppercase">
+              <Layers className="w-3.5 h-3.5" />
+              <span>SuperMemo-2 Spaced Repetition</span>
             </div>
-            <p className="mt-1 text-sm text-[#777C76]">
-              Master key concepts through SuperMemo-2 optimized daily retrieval
-              practice.
+            <h1 className="text-3xl font-extrabold tracking-tight text-white">
+              Flashcard Vault & Review Studio
+            </h1>
+            <p className="text-sm text-[#FAF7ED]/80 max-w-xl">
+              Master active recall through mathematically scheduled intervals.
+              Create decks manually or generate grounded cards directly from
+              your uploaded documents.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#073B25] text-[#FFFFFF] font-medium rounded-lg hover:bg-[#052D1B] transition-colors shadow-none text-sm"
+              onClick={() => {
+                const firstId =
+                  decks.length > 0 ? decks[0].deck_id || decks[0].id : null;
+                setSelectedDeckForAI(firstId || null);
+                setIsAIGeneratorOpen(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#B7D82D] text-[#073B25] font-bold text-sm hover:bg-[#a2c222] transition-colors shadow-sm"
             >
-              <Plus className="w-4 h-4 text-[#B7D82D]" />
-              New Deck
+              <Sparkles className="w-4 h-4 text-[#073B25]" />
+              <span>Generate with AI</span>
             </button>
-
             <button
-              onClick={() => navigate("/documents")}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#D6A928] text-[#252A26] font-medium rounded-lg hover:bg-[#D6A928]/90 transition-colors shadow-none text-sm"
-              title="Generate flashcards from documents in your vault"
+              onClick={() => setIsCreateOpen(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white text-[#073B25] font-bold text-sm hover:bg-[#FAF7ED] transition-colors shadow-sm"
             >
-              <Sparkles className="w-4 h-4" />
-              AI Generate
+              <Plus className="w-4 h-4 text-[#073B25]" />
+              <span>Create Deck</span>
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Telemetry Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-[#FFFFFF] border border-[#DEDCCF] rounded-lg p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#777C76]">
+      <div className="max-w-7xl mx-auto px-6 pt-8 space-y-8">
+        {/* Metric Counter Ribbon */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="bg-white p-4 rounded-xl border-2 border-[#DEDCCF] flex items-center gap-4 shadow-sm">
+            <div className="w-12 h-12 rounded-lg bg-[#FAF7ED] border border-[#DEDCCF] flex items-center justify-center text-[#073B25]">
+              <Layers className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#777C76] uppercase tracking-wider">
                 Total Decks
-              </span>
-              <BookOpen className="w-4 h-4 text-[#073B25]" />
+              </p>
+              <p className="text-2xl font-black text-[#073B25]">
+                {metrics.totalDecks}
+              </p>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#073B25]">
-              {telemetry.totalDecks}
-            </p>
-            <p className="text-xs text-[#777C76] mt-1">
-              Organized study collections
-            </p>
           </div>
 
-          <div className="bg-[#FFFFFF] border border-[#DEDCCF] rounded-lg p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#777C76]">
-                Total Cards
-              </span>
-              <Brain className="w-4 h-4 text-[#073B25]" />
+          <div className="bg-white p-4 rounded-xl border-2 border-[#DEDCCF] flex items-center gap-4 shadow-sm">
+            <div className="w-12 h-12 rounded-lg bg-[#FAF7ED] border border-[#DEDCCF] flex items-center justify-center text-[#073B25]">
+              <BookOpen className="w-6 h-6" />
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#252A26]">
-              {telemetry.totalCards}
-            </p>
-            <p className="text-xs text-[#777C76] mt-1">Active memory traces</p>
+            <div>
+              <p className="text-xs font-bold text-[#777C76] uppercase tracking-wider">
+                Active Cards
+              </p>
+              <p className="text-2xl font-black text-[#073B25]">
+                {metrics.totalCards}
+              </p>
+            </div>
           </div>
 
-          <div className="bg-[#FFFFFF] border border-[#DEDCCF] rounded-lg p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#777C76]">
-                Due For Review
-              </span>
-              <Clock className="w-4 h-4 text-[#D6A928]" />
+          <div className="bg-white p-4 rounded-xl border-2 border-[#DEDCCF] flex items-center gap-4 shadow-sm">
+            <div className="w-12 h-12 rounded-lg bg-[#FAF7ED] border border-[#DEDCCF] flex items-center justify-center text-[#D6A928]">
+              <Calendar className="w-6 h-6" />
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#D6A928]">
-              {telemetry.totalDue}
-            </p>
-            <p className="text-xs text-[#777C76] mt-1">
-              Scheduled for study today
-            </p>
+            <div>
+              <p className="text-xs font-bold text-[#777C76] uppercase tracking-wider">
+                Due Today
+              </p>
+              <p className="text-2xl font-black text-[#D6A928]">
+                {metrics.totalDue}
+              </p>
+            </div>
           </div>
 
-          <div className="bg-[#FFFFFF] border border-[#DEDCCF] rounded-lg p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#777C76]">
+          <div className="bg-white p-4 rounded-xl border-2 border-[#DEDCCF] flex items-center gap-4 shadow-sm">
+            <div className="w-12 h-12 rounded-lg bg-[#FAF7ED] border border-[#DEDCCF] flex items-center justify-center text-[#073B25]">
+              <Award className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#777C76] uppercase tracking-wider">
                 Average Mastery
-              </span>
-              <Trophy className="w-4 h-4 text-[#073B25]" />
+              </p>
+              <p className="text-2xl font-black text-[#073B25]">
+                {metrics.avgMastery}%
+              </p>
             </div>
-            <p className="mt-2 text-2xl font-bold text-[#073B25]">
-              {telemetry.avgMastery}%
-            </p>
-            <p className="text-xs text-[#777C76] mt-1">
-              Long-term retention stability
-            </p>
           </div>
         </div>
 
-        {/* Controls: Search and Subject Taxonomy */}
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center justify-between">
-            {/* Search Bar */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#777C76]" />
-              <input
-                type="text"
-                placeholder="Search decks by title or topic..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-[#FFFFFF] border border-[#DEDCCF] rounded-lg text-sm text-[#252A26] placeholder-[#777C76] focus:outline-none focus:border-[#073B25]"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777C76] hover:text-[#252A26]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            {/* Deck Counter */}
-            <div className="text-sm text-[#777C76] self-center">
-              Showing{" "}
-              <strong className="text-[#252A26]">{filteredDecks.length}</strong>{" "}
-              of {decks.length} decks
-            </div>
+        {/* Filter & Search Bar */}
+        <div className="bg-white p-4 rounded-xl border-2 border-[#DEDCCF] flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm">
+          <div className="relative w-full md:w-96">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777C76]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search decks by title, subject, or description..."
+              className="w-full pl-10 pr-4 py-2 bg-[#FAF7ED] border-2 border-[#DEDCCF] rounded-lg text-sm text-[#252A26] placeholder-[#777C76] focus:outline-none focus:border-[#073B25]"
+            />
           </div>
 
-          {/* Subject Taxonomy Filter Chips */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-thin">
-            {subjects.map((sub) => {
-              const isActive = selectedSubject === sub;
-              return (
-                <button
-                  key={sub}
-                  onClick={() => setSelectedSubject(sub)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors border ${
-                    isActive
-                      ? "bg-[#073B25] text-[#FAF7ED] border-[#073B25]"
-                      : "bg-[#F1EBD9] text-[#252A26] border-[#DEDCCF] hover:bg-[#DEDCCF]"
-                  }`}
-                >
-                  {sub}
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            <span className="text-xs font-bold text-[#777C76] uppercase tracking-wider">
+              Filter:
+            </span>
+            <select
+              value={subjectFilter}
+              onChange={(e) => setSubjectFilter(e.target.value)}
+              className="px-3 py-2 bg-[#FAF7ED] border-2 border-[#DEDCCF] rounded-lg text-sm text-[#252A26] font-semibold focus:outline-none focus:border-[#073B25]"
+            >
+              <option value="all">All Categories ({decks.length})</option>
+              {subjects.map((subj) => (
+                <option key={subj} value={subj}>
+                  {subj}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-        {/* Error Alert */}
+        {/* Error Notification */}
         {error && (
-          <div className="bg-[#FAF7ED] border border-red-300 rounded-lg p-4 flex items-center gap-3 text-red-700 text-sm">
-            <AlertCircle className="w-5 h-5 flex-shrink-0" />
-            <span>{error}</span>
+          <div className="p-4 bg-red-100 border-2 border-red-300 rounded-xl flex items-start gap-3 text-red-800">
+            <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
+            <div className="flex-1">
+              <p className="font-bold">Error loading flashcard decks</p>
+              <p className="text-sm">{error}</p>
+            </div>
             <button
-              onClick={loadDecks}
-              className="ml-auto underline font-medium"
+              onClick={fetchDecks}
+              className="px-3 py-1 bg-red-800 text-white rounded text-xs font-bold hover:bg-red-900"
             >
               Retry
             </button>
           </div>
         )}
 
-        {/* Loading State */}
-        {loading && (
-          <div className="py-16 text-center text-[#777C76] space-y-3">
-            <div className="w-8 h-8 border-2 border-[#073B25] border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-sm">Loading your spaced repetition vault...</p>
-          </div>
-        )}
-
-        {/* Empty States */}
-        {!loading && decks.length === 0 && (
-          <div className="bg-[#FFFFFF] border border-[#DEDCCF] rounded-lg p-12 text-center max-w-lg mx-auto space-y-4">
-            <div className="w-12 h-12 bg-[#F1EBD9] text-[#073B25] rounded-full flex items-center justify-center mx-auto">
-              <Layers className="w-6 h-6" />
-            </div>
-            <h3 className="text-lg font-bold text-[#073B25]">
-              No study decks found
-            </h3>
-            <p className="text-sm text-[#777C76]">
-              Create your first deck manually or use our AI distillation engine
-              to extract atomic flashcards directly from your document vault.
+        {/* Deck Grid Surface */}
+        {isLoading ? (
+          <div className="py-20 flex flex-col items-center justify-center space-y-3">
+            <Loader2 className="w-8 h-8 animate-spin text-[#073B25]" />
+            <p className="text-sm font-semibold text-[#777C76]">
+              Loading flashcard collection...
             </p>
-            <div className="pt-2 flex justify-center gap-3">
+          </div>
+        ) : filteredDecks.length === 0 ? (
+          <div className="py-16 px-6 bg-white border-2 border-dashed border-[#DEDCCF] rounded-2xl text-center space-y-4 max-w-xl mx-auto">
+            <div className="w-16 h-16 rounded-2xl bg-[#FAF7ED] border-2 border-[#DEDCCF] flex items-center justify-center text-[#777C76] mx-auto">
+              <Layers className="w-8 h-8" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold text-[#073B25]">
+                {searchQuery || subjectFilter !== "all"
+                  ? "No matching decks found"
+                  : "No flashcard decks yet"}
+              </h3>
+              <p className="text-xs text-[#777C76]">
+                {searchQuery || subjectFilter !== "all"
+                  ? "Try clearing your search query or filter to view all decks."
+                  : "Start your spaced repetition journey by creating a deck or extracting cards from your study documents."}
+              </p>
+            </div>
+            <div className="pt-2 flex items-center justify-center gap-3">
               <button
-                onClick={() => setIsCreateModalOpen(true)}
-                className="px-4 py-2 bg-[#073B25] text-[#FFFFFF] rounded-lg text-sm font-medium hover:bg-[#052D1B] transition-colors"
+                onClick={() => setIsCreateOpen(true)}
+                className="px-4 py-2 bg-[#073B25] text-white text-xs font-bold rounded-lg hover:bg-[#052D1B] transition-colors"
               >
-                Create Deck
+                Create First Deck
               </button>
               <button
-                onClick={() => navigate("/documents")}
-                className="px-4 py-2 bg-[#D6A928] text-[#252A26] rounded-lg text-sm font-medium hover:bg-[#D6A928]/90 transition-colors"
+                onClick={() => {
+                  setSelectedDeckForAI(null);
+                  setIsAIGeneratorOpen(true);
+                }}
+                className="px-4 py-2 bg-[#B7D82D] text-[#073B25] text-xs font-bold rounded-lg hover:bg-[#a2c222] transition-colors"
               >
-                Pick Document
+                Generate with AI
               </button>
             </div>
           </div>
-        )}
-
-        {!loading && decks.length > 0 && filteredDecks.length === 0 && (
-          <div className="bg-[#FFFFFF] border border-[#DEDCCF] rounded-lg p-8 text-center max-w-md mx-auto space-y-3">
-            <p className="text-sm text-[#777C76]">
-              No decks found matching &quot;{searchQuery}&quot; in subject
-              &quot;{selectedSubject}&quot;.
-            </p>
-            <button
-              onClick={() => {
-                setSearchQuery("");
-                setSelectedSubject("All");
-              }}
-              className="text-sm font-medium text-[#073B25] underline"
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
-
-        {/* Deck Card Grid */}
-        {!loading && filteredDecks.length > 0 && (
+        ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredDecks.map((deck) => (
-              <DeckCard
-                key={deck.deck_id || deck.id}
-                deck={deck}
-                onDeleteDeck={handleDeleteDeck}
-              />
-            ))}
+            {filteredDecks.map((deck) => {
+              const currentId = deck.deck_id || deck.id || "";
+              return (
+                <DeckCard
+                  key={currentId}
+                  deck={deck}
+                  onDelete={handleDeleteDeck}
+                  onDeleteDeck={handleDeleteDeck}
+                  onGenerateAI={(deckId) => {
+                    setSelectedDeckForAI(deckId);
+                    setIsAIGeneratorOpen(true);
+                  }}
+                />
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Create Deck Modal */}
+      {/* Modals */}
       <CreateDeckModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSubmit={handleCreateDeck}
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        onSubmit={async (data) => {
+          const newDeck = await createDeck(data);
+          setDecks((prev) => [newDeck, ...prev]);
+        }}
+      />
+
+      <AIGeneratorModal
+        isOpen={isAIGeneratorOpen}
+        onClose={() => {
+          setIsAIGeneratorOpen(false);
+          setSelectedDeckForAI(null);
+        }}
+        decks={decks}
+        preselectedDeckId={selectedDeckForAI}
+        onSuccess={(_count, _deckId) => {
+          fetchDecks();
+        }}
       />
     </div>
   );
 };
-
-export default FlashcardsPage;

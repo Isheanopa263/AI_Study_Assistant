@@ -2,7 +2,7 @@
  * src/types/api.ts
  * ============================================================================
  * Complete TypeScript Data Contracts for AI Study Assistant.
- * Strictly mirrors FastAPI Pydantic schemas across Phases 1, 2, 6, 7, and 8.
+ * Strictly mirrors FastAPI Pydantic schemas across all backend services.
  * ============================================================================
  */
 
@@ -66,28 +66,32 @@ export interface ResilienceStatus {
 }
 
 // ============================================================================
-// 3. AI Persona & Tutor Models (Phase 8)
+// 3. AI Persona & Tutor Models (Phase 4 / Phase 8)
+// Strictly mirrors backend PersonaType and PersonaDefinition
 // ============================================================================
 export type PersonaLevel =
   | "socratic"
+  | "exam_cram"
   | "feynman"
-  | "rigorous"
-  | "exam_coach"
-  | "encouraging";
+  | "strict_examiner"
+  | "study_buddy";
 
 export interface Persona {
-  id: string;
+  id: PersonaLevel;
   name: string;
-  tagline: string;
   description: string;
-  system_prompt_snippet: string;
-  pedagogical_focus: string;
-  icon: string;
+  tone: string;
+  best_for: string;
+  example_interaction: string;
+  tagline?: string;
+  system_prompt_snippet?: string;
+  pedagogical_focus?: string;
+  icon?: string;
 }
 
 export interface PersonaListResponse {
   personas: Persona[];
-  active_persona_id: string;
+  active_persona_id: PersonaLevel;
 }
 
 // ============================================================================
@@ -129,7 +133,7 @@ export interface AdaptiveRecommendation {
 }
 
 // ============================================================================
-// 5. Document Ingestion & Vault Models (Phase 6)
+// 5. Document Ingestion & Vault Models (Phase 1 & 2)
 // ============================================================================
 export type DocumentStatus = "pending" | "processing" | "indexed" | "failed";
 
@@ -180,7 +184,7 @@ export interface DocumentUploadResponse {
 }
 
 // ============================================================================
-// 6. RAG, Citations & Vector Search Models (Phase 7)
+// 6. RAG, Citations & Vector Search Models (Phase 2 & 3)
 // ============================================================================
 export interface RAGCitation {
   document_id: string;
@@ -203,7 +207,7 @@ export interface RAGQueryResponse {
 }
 
 // ============================================================================
-// 7. Chat Sessions & Conversational Assistant (Phase 2, 7 & 8)
+// 7. Chat Sessions & Conversational Assistant (Phase 4)
 // ============================================================================
 export type MessageRole = "user" | "assistant" | "system";
 
@@ -215,7 +219,7 @@ export interface ChatMessage {
   role: MessageRole;
   content: string;
   tokens_used?: number;
-  persona_id?: string;
+  persona_id?: PersonaLevel | string;
   citations?: RAGCitation[];
   created_at: string;
 }
@@ -226,7 +230,7 @@ export interface ChatSession {
   user_id: string;
   title: string;
   summary?: string | null;
-  persona_id: string;
+  persona_id: PersonaLevel | string;
   created_at: string;
   updated_at: string;
   message_count?: number;
@@ -240,12 +244,12 @@ export interface SessionListResponse {
 
 export interface CreateSessionRequest {
   title?: string;
-  persona_id?: string;
+  persona_id?: PersonaLevel | string;
 }
 
 export interface SendMessageRequest {
   content: string;
-  persona_id?: string;
+  persona_id?: PersonaLevel | string;
   document_ids?: string[];
   include_rag?: boolean;
 }

@@ -1,76 +1,106 @@
-/**
- * src/types/flashcard.ts
- * ============================================================================
- * Domain-driven TypeScript contracts for SuperMemo-2 Flashcard Engine.
- * Reconciled against backend/app/schemas/flashcard.py.
- * ============================================================================
- */
+// frontend/src/types/flashcard.ts
 
-export type ReviewRating = 1 | 2 | 3 | 4 | 5;
+export type CardState = "new" | "learning" | "review" | "lapsed";
+
+export enum ReviewRating {
+  AGAIN = 1,
+  HARD = 2,
+  PASS = 3,
+  GOOD = 4,
+  EASY = 5,
+}
+
+export interface CardReviewLog {
+  reviewed_at: string;
+  quality: number;
+  scheduled_days: number;
+  actual_days: number;
+  ease_factor: number;
+  state_before: CardState;
+  state_after: CardState;
+}
 
 export interface FlashcardItem {
-  id: string;
-  card_id?: string;
+  id?: string;
+  card_id: string;
   deck_id: string;
-  user_id: string;
+  user_id?: string;
   front: string;
   back: string;
   hints?: string[];
-  ease_factor: number;
-  interval_days: number;
-  repetitions: number;
-  next_review: string;
+  hint?: string;
+  ease_factor?: number;
+  interval_days?: number;
+  repetitions?: number;
+  next_review?: string;
   last_review?: string | null;
-  created_at: string;
-  updated_at?: string;
+  created_at?: string;
+  tags?: string[];
+  state?: CardState;
+  is_active?: boolean;
 }
+
+export type Flashcard = FlashcardItem;
 
 export interface FlashcardDeck {
-  id: string;
-  deck_id?: string;
-  user_id: string;
-  title: string;
-  description?: string | null;
-  subject?: string | null;
-  document_ids?: string[];
-  card_count: number;
-  due_count: number;
-  mastery_percentage?: number;
-  created_at: string;
-  updated_at?: string;
-}
-
-export interface CreateDeckRequest {
+  id?: string;
+  deck_id: string;
+  user_id?: string;
   title: string;
   description?: string;
   subject?: string;
+  tags?: string[];
   document_ids?: string[];
+  target_mastery?: number;
+  card_count?: number;
+  due_count?: number;
+  mastery_percentage?: number;
+  total_cards?: number;
+  new_cards?: number;
+  learning_cards?: number;
+  review_cards?: number;
+  lapsed_cards?: number;
+  retention_rate?: number;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
 }
 
-export interface CreateFlashcardRequest {
+export type DeckInDB = FlashcardDeck;
+
+export interface CreateDeckPayload {
+  title: string;
+  description?: string;
+  subject?: string;
+  tags?: string[];
+  document_ids?: string[];
+  target_mastery?: number;
+}
+
+export interface UpdateDeckPayload {
+  title?: string;
+  description?: string;
+  subject?: string;
+  tags?: string[];
+  target_mastery?: number;
+}
+
+export interface CreateCardPayload {
   front: string;
   back: string;
   hints?: string[];
+  hint?: string;
+  tags?: string[];
+  document_id?: string;
+  chunk_id?: string;
 }
 
-export interface SM2ReviewPayload {
-  rating: ReviewRating; // 1: Again, 2: Hard, 4: Good, 5: Easy
-  time_spent_seconds?: number;
-}
-
-export interface SM2ReviewResponse {
-  card_id: string;
-  ease_factor: number;
-  interval_days: number;
-  repetitions: number;
-  next_review: string;
-  message: string;
-}
-
-export interface DeckDetailResponse {
-  deck: FlashcardDeck;
-  cards: FlashcardItem[];
-  due_cards: FlashcardItem[];
+export interface UpdateCardPayload {
+  front?: string;
+  back?: string;
+  hints?: string[];
+  hint?: string;
+  tags?: string[];
 }
 
 export interface StudyQueueResponse {
@@ -93,8 +123,10 @@ export interface StudySessionResponse {
   is_completed: boolean;
   started_at: string;
   completed_at?: string | null;
-  queue?: FlashcardItem[];
+  queue: FlashcardItem[];
 }
+
+export type StudySession = StudySessionResponse;
 
 export interface SessionReviewResponse {
   session_id: string;
@@ -122,16 +154,26 @@ export interface SessionCompleteResponse {
   message: string;
 }
 
-export interface AIGenerateCardsRequest {
-  deck_id: string;
-  document_id: string;
-  max_cards?: number;
-  focus_topic?: string;
+export interface ReviewRatingPayload {
+  card_id: string;
+  quality: 1 | 2 | 4 | 5;
 }
 
-export interface AIGenerateCardsResponse {
-  deck_id: string;
-  generated_count: number;
-  cards: FlashcardItem[];
-  message: string;
+export interface AIGenerationRequest {
+  document_id?: string;
+  chunk_ids?: string[];
+  count: number;
+  focus?: string;
+  max_cards?: number;
+  focus_instructions?: string;
 }
+
+export interface AIGenerationResponse {
+  deck_id: string;
+  generated_count?: number;
+  cards_created?: number;
+  cards: FlashcardItem[];
+  message?: string;
+}
+
+export type ExportFormat = "anki" | "csv" | "json";

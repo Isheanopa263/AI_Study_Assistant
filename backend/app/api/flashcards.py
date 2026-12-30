@@ -310,9 +310,8 @@ def get_ai_flashcard_service(
 
 
 # =============================================================================
-# AI Flashcard Generation Endpoint
+# AI Flashcard Generation Endpoints
 # =============================================================================
-
 @router.post(
     "/generate",
     response_model=AIGenerateCardsResponse,
@@ -328,6 +327,38 @@ async def generate_flashcards(
     Distills text chunks from a verified document in the student's study vault
     into atomic Q&A flashcards with hints and adds them to the target deck.
     """
+    try:
+        return await ai_flashcard_service.generate_cards_from_document(
+            user_id=user_id, request=request
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Flashcard generation failed: {str(e)}",
+        )
+
+
+@router.post(
+    "/decks/{deck_id}/generate-ai",
+    response_model=AIGenerateCardsResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Generate flashcards for a specific deck",
+)
+async def generate_flashcards_for_deck(
+    deck_id: str,
+    payload: dict,
+    user_id: str = Depends(get_optional_user_id),
+    ai_flashcard_service: AIFlashcardService = Depends(get_ai_flashcard_service),
+):
+    """Direct deck-scoped route for AI flashcard generation."""
+    request = AIGenerateCardsRequest(
+        deck_id=deck_id,
+        document_id=payload.get("document_id", ""),
+        max_cards=payload.get("count") or payload.get("max_cards", 5),
+        focus_topic=payload.get("focus_instructions") or payload.get("focus_topic"),
+    )
     try:
         return await ai_flashcard_service.generate_cards_from_document(
             user_id=user_id, request=request

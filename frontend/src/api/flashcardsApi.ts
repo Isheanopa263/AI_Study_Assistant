@@ -1,167 +1,184 @@
-/**
- * Dedicated API client for Flashcard Decks, Flashcard Items, and SM-2 Study Sessions.
- * Connects directly to FastAPI endpoints mounted at /api/flashcards.
- */
+// frontend/src/api/flashcardsApi.ts
 
-import axios from "axios";
+import { apiClient } from "./client";
 import {
-  CreateDeckRequest,
-  DeckDetailResponse,
   FlashcardDeck,
+  CreateDeckPayload,
+  UpdateDeckPayload,
   FlashcardItem,
-  ReviewRating,
-  SM2ReviewResponse,
+  CreateCardPayload,
+  UpdateCardPayload,
   StudyQueueResponse,
   StudySessionResponse,
   SessionReviewResponse,
   SessionCompleteResponse,
-  AIGenerateCardsRequest,
-  AIGenerateCardsResponse,
+  ReviewRating,
+  AIGenerationRequest,
+  AIGenerationResponse,
 } from "../types/flashcard";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-
-const client = axios.create({
-  baseURL: `${API_BASE_URL}/api/flashcards`,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
-
-// Attach bearer token dynamically from localStorage if present
-client.interceptors.request.use((config) => {
-  const token =
-    localStorage.getItem("auth_token") || localStorage.getItem("study_token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
 export const flashcardsApi = {
-  // ==========================================
   // Deck Operations
-  // ==========================================
-  listDecks: async (subject?: string): Promise<FlashcardDeck[]> => {
-    const res = await client.get<FlashcardDeck[]>("/decks", {
-      params: subject ? { subject } : undefined,
-    });
-    return res.data;
+  async listDecks(): Promise<FlashcardDeck[]> {
+    const response = await apiClient.get<FlashcardDeck[]>("/flashcards/decks");
+    return response.data;
   },
 
-  getDeck: async (deckId: string): Promise<DeckDetailResponse> => {
-    const res = await client.get<DeckDetailResponse>(`/decks/${deckId}`);
-    return res.data;
+  async getDeck(deckId: string): Promise<FlashcardDeck> {
+    const response = await apiClient.get<FlashcardDeck>(
+      `/flashcards/decks/${deckId}`,
+    );
+    return response.data;
   },
 
-  createDeck: async (data: CreateDeckRequest): Promise<FlashcardDeck> => {
-    const res = await client.post<FlashcardDeck>("/decks", data);
-    return res.data;
+  async createDeck(payload: CreateDeckPayload): Promise<FlashcardDeck> {
+    const response = await apiClient.post<FlashcardDeck>(
+      "/flashcards/decks",
+      payload,
+    );
+    return response.data;
   },
 
-  updateDeck: async (
+  async updateDeck(
     deckId: string,
-    data: Partial<CreateDeckRequest>,
-  ): Promise<FlashcardDeck> => {
-    const res = await client.put<FlashcardDeck>(`/decks/${deckId}`, data);
-    return res.data;
+    payload: UpdateDeckPayload,
+  ): Promise<FlashcardDeck> {
+    const response = await apiClient.put<FlashcardDeck>(
+      `/flashcards/decks/${deckId}`,
+      payload,
+    );
+    return response.data;
   },
 
-  deleteDeck: async (deckId: string): Promise<void> => {
-    await client.delete(`/decks/${deckId}`);
+  async deleteDeck(deckId: string): Promise<void> {
+    await apiClient.delete(`/flashcards/decks/${deckId}`);
   },
 
-  // ==========================================
-  // Flashcard Item Operations
-  // ==========================================
-  createCard: async (
+  // Card Operations
+  async listCards(deckId: string): Promise<FlashcardItem[]> {
+    const response = await apiClient.get<FlashcardItem[]>(
+      `/flashcards/decks/${deckId}/cards`,
+    );
+    return response.data;
+  },
+
+  async createCard(
     deckId: string,
-    front: string,
-    back: string,
-    hints?: string[],
-  ): Promise<FlashcardItem> => {
-    const res = await client.post<FlashcardItem>(`/decks/${deckId}/cards`, {
-      deck_id: deckId,
-      front,
-      back,
-      hints: hints || [],
-    });
-    return res.data;
+    payload: CreateCardPayload,
+  ): Promise<FlashcardItem> {
+    const response = await apiClient.post<FlashcardItem>(
+      `/flashcards/decks/${deckId}/cards`,
+      payload,
+    );
+    return response.data;
   },
 
-  listCardsInDeck: async (deckId: string): Promise<FlashcardItem[]> => {
-    const res = await client.get<FlashcardItem[]>(`/decks/${deckId}/cards`);
-    return res.data;
-  },
-
-  getDueCards: async (deckId: string): Promise<FlashcardItem[]> => {
-    const res = await client.get<FlashcardItem[]>(`/decks/${deckId}/due`);
-    return res.data;
-  },
-
-  deleteCard: async (cardId: string): Promise<void> => {
-    await client.delete(`/cards/${cardId}`);
-  },
-
-  reviewCardDirect: async (
+  async updateCard(
     cardId: string,
-    rating: ReviewRating,
-  ): Promise<SM2ReviewResponse> => {
-    const res = await client.post<SM2ReviewResponse>(
-      `/cards/${cardId}/review`,
-      { rating },
+    payload: UpdateCardPayload,
+  ): Promise<FlashcardItem> {
+    const response = await apiClient.put<FlashcardItem>(
+      `/flashcards/cards/${cardId}`,
+      payload,
     );
-    return res.data;
+    return response.data;
   },
 
-  // ==========================================
-  // Study Queue & Session Operations
-  // ==========================================
-  getStudyQueue: async (deckId: string): Promise<StudyQueueResponse> => {
-    const res = await client.get<StudyQueueResponse>(`/decks/${deckId}/queue`);
-    return res.data;
+  async deleteCard(cardId: string): Promise<void> {
+    await apiClient.delete(`/flashcards/cards/${cardId}`);
   },
 
-  startStudySession: async (deckId: string): Promise<StudySessionResponse> => {
-    const res = await client.post<StudySessionResponse>(
-      `/decks/${deckId}/session/start`,
+  // Study Queue & Session Management
+  async getStudyQueue(
+    deckId: string,
+    maxNew = 20,
+    maxReview = 50,
+  ): Promise<StudyQueueResponse> {
+    const response = await apiClient.get<StudyQueueResponse>(
+      `/flashcards/decks/${deckId}/queue?max_new=${maxNew}&max_review=${maxReview}`,
     );
-    return res.data;
+    return response.data;
   },
 
-  submitSessionReview: async (
+  async startStudySession(
+    deckId: string,
+    maxNew = 20,
+    maxReview = 50,
+  ): Promise<StudySessionResponse> {
+    const response = await apiClient.post<StudySessionResponse>(
+      `/flashcards/decks/${deckId}/session/start`,
+      { max_new_cards: maxNew, max_review_cards: maxReview },
+    );
+    return response.data;
+  },
+
+  async submitSessionReview(
     sessionId: string,
     cardId: string,
-    rating: ReviewRating,
-    timeSpentSeconds: number = 0,
-  ): Promise<SessionReviewResponse> => {
-    const res = await client.post<SessionReviewResponse>(
-      `/sessions/${sessionId}/review`,
+    rating: ReviewRating | number,
+    timeSpentSeconds = 0,
+  ): Promise<SessionReviewResponse> {
+    const response = await apiClient.post<SessionReviewResponse>(
+      `/flashcards/sessions/${sessionId}/review`,
       {
         card_id: cardId,
-        rating,
+        rating: Number(rating),
         time_spent_seconds: timeSpentSeconds,
       },
     );
-    return res.data;
+    return response.data;
   },
 
-  completeStudySession: async (
+  async completeStudySession(
     sessionId: string,
-  ): Promise<SessionCompleteResponse> => {
-    const res = await client.post<SessionCompleteResponse>(
-      `/sessions/${sessionId}/complete`,
+  ): Promise<SessionCompleteResponse> {
+    const response = await apiClient.post<SessionCompleteResponse>(
+      `/flashcards/sessions/${sessionId}/complete`,
     );
-    return res.data;
+    return response.data;
   },
 
-  // ==========================================
-  // AI Flashcard Distillation
-  // ==========================================
-  generateCardsFromDocument: async (
-    data: AIGenerateCardsRequest,
-  ): Promise<AIGenerateCardsResponse> => {
-    const res = await client.post<AIGenerateCardsResponse>("/generate", data);
-    return res.data;
+  async reviewCardDirect(
+    cardId: string,
+    rating: ReviewRating | number,
+    timeSpentSeconds = 0,
+  ): Promise<any> {
+    const response = await apiClient.post(
+      `/flashcards/cards/${cardId}/review`,
+      {
+        rating: Number(rating),
+        time_spent_seconds: timeSpentSeconds,
+      },
+    );
+    return response.data;
+  },
+
+  // AI Flashcard Generation
+  async generateWithAI(
+    deckId: string,
+    payload: AIGenerationRequest,
+  ): Promise<AIGenerationResponse> {
+    const response = await apiClient.post<AIGenerationResponse>(
+      `/flashcards/decks/${deckId}/generate-ai`,
+      payload,
+    );
+    return response.data;
   },
 };
+
+// Ergonomic top-level exports
+export const getDecks = flashcardsApi.listDecks;
+export const getDeckById = flashcardsApi.getDeck;
+export const createDeck = flashcardsApi.createDeck;
+export const updateDeck = flashcardsApi.updateDeck;
+export const deleteDeck = flashcardsApi.deleteDeck;
+export const getCardsInDeck = flashcardsApi.listCards;
+export const createCardInDeck = flashcardsApi.createCard;
+export const updateCard = flashcardsApi.updateCard;
+export const deleteCard = flashcardsApi.deleteCard;
+export const getStudyQueue = flashcardsApi.getStudyQueue;
+export const startStudySession = flashcardsApi.startStudySession;
+export const submitSessionReview = flashcardsApi.submitSessionReview;
+export const completeStudySession = flashcardsApi.completeStudySession;
+export const reviewCardDirect = flashcardsApi.reviewCardDirect;
+export const generateAIFlashcards = flashcardsApi.generateWithAI;

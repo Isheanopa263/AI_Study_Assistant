@@ -10,6 +10,7 @@ import logging
 import re
 import uuid
 from typing import Dict, List, Optional
+from bson import ObjectId
 
 from app.schemas.flashcards import (
     AIGenerateCardsRequest,
@@ -39,19 +40,32 @@ class AIFlashcardService:
         Retrieves document chunks, queries Gemini Flash with cognitive extraction prompts,
         parses the JSON response, and persists the generated flashcards into the deck.
         """
-        # 1. Verify deck ownership
+                # 1. Verify deck ownership
         deck = await self.flashcard_service.get_deck_by_id(user_id, request.deck_id)
         if not deck:
             raise ValueError(f"Deck '{request.deck_id}' not found or access denied.")
+        canonical_deck_id = deck.get("deck_id") or str(deck.get("_id")) or request.deck_id
 
-        # 2. Verify document ownership
-        doc = await self.db.documents.find_one({"document_id": request.document_id, "user_id": user_id})
+        # 2. Verify document ownership (matching document_id or _id)
+        doc_query = [{"document_id": request.document_id}]
+        if ObjectId.is_valid(request.document_id):
+            doc_query.append({"_id": ObjectId(request.document_id)})
+
+        doc = await self.db.documents.find_one({
+            "$and": [
+                {"user_id": user_id},
+                {"$or": doc_query},
+            ]
+        })
         if not doc:
             raise ValueError(f"Document '{request.document_id}' not found or access denied.")
-
-        # 3. Retrieve document text chunks from vector store
+        canonical_doc_id = doc.get("document_id") or str(doc.get("_id")) or request.document_id
+        
+                # 3. Retrieve document text chunks from vector store
         collection_name = f"user_{user_id}_documents"
-        chunks = self.vector_store.get_document_chunks(collection_name, request.document_id)
+        chunks = self.vector_store.get_document_chunks(collection_name, canonical_doc_id)
+        if not chunks and canonical_doc_id != request.document_id:
+            chunks = self.vector_store.get_document_chunks(collection_name, request.document_id)
         if not chunks:
             # Fallback: check if document text exists directly on document record
             raw_content = doc.get("content") or doc.get("extracted_text") or ""
@@ -95,7 +109,7 @@ class AIFlashcardService:
             card_docs.append(
                 {
                     "card_id": card_id,
-                    "deck_id": request.deck_id,
+                    "deck_id": canonical_deck_id,
                     "user_id": user_id,
                     "front": item["front"].strip(),
                     "back": item["back"].strip(),
@@ -112,10 +126,18 @@ class AIFlashcardService:
         if card_docs:
             await self.db.flashcards.insert_many(card_docs)
             # Sync parent deck metrics and add document_id to deck if not already present
-            await self.flashcard_service.sync_deck_metrics(user_id, request.deck_id)
+            await self.flashcard_service.sync_deck_metrics(user_id, canonical_deck_id)
+            deck_filter = [{"deck_id": canonical_deck_id}]
+            if ObjectId.is_valid(request.deck_id):
+                deck_filter.append({"_id": ObjectId(request.deck_id)})
             await self.db.flashcard_decks.update_one(
-                {"deck_id": request.deck_id, "user_id": user_id},
-                {"$addToSet": {"document_ids": request.document_id}},
+                {
+                    "$and": [
+                        {"user_id": user_id},
+                        {"$or": deck_filter},
+                    ]
+                },
+                {"$addToSet": {"document_ids": canonical_doc_id}},
             )
 
         # 8. Convert to FlashcardResponse models
@@ -187,22 +209,26 @@ JSON Schema:
 }}"""
 
     async def _call_gemini_extraction(self, prompt: str) -> str:
-        """Invokes Google Gemini Flash to generate structured JSON output."""
+        """Invokes Google Gemini API to generate structured JSON output."""
         try:
-            # Utilize existing Gemini Flash client from ai_service
-            if hasattr(self.ai_service, "client") and hasattr(self.ai_service.client, "models"):
-                response = await self.ai_service.client.models.generate_content(
-                    model="gemini-1.5-flash",
-                    contents=prompt,
-                    config={"temperature": 0.2, "response_mime_type": "application/json"},
+            # Utilize existing resilient chat service with circuit breaker & model fallback
+            if hasattr(self.ai_service, "chat"):
+                res = await self.ai_service.chat(
+                    [{"role": "user", "content": prompt}],
+                    temperature=0.2,
                 )
-                return response.text.strip()
-            elif hasattr(self.ai_service, "chat"):
-                # Fallback to general chat generation
-                res = await self.ai_service.chat([{"role": "user", "content": prompt}])
-                return res.strip()
-            else:
-                raise RuntimeError("No compatible LLM client found on ai_service.")
+                if isinstance(res, dict):
+                    return str(res.get("answer", "")).strip()
+                return str(res).strip()
+
+            # Direct client fallback using primary_model
+            model_name = getattr(self.ai_service, "primary_model", "gemini-2.5-flash")
+            response = await self.ai_service.client.aio.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config={"temperature": 0.2},
+            )
+            return response.text.strip()
         except Exception as e:
             logger.error(f"Gemini Flash API generation error: {e}", exc_info=True)
             raise RuntimeError(f"AI card generation failed: {str(e)}")

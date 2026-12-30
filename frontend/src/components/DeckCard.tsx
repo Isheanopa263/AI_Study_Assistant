@@ -1,119 +1,177 @@
-/**
- * src/components/DeckCard.tsx
- * ============================================================================
- * Production Study Deck Surface Card.
- * Displays card metrics, due queues, mastery tracking, and navigation CTAs.
- * Strictly adheres to solid brand palette with zero gradients.
- * ============================================================================
- */
+// frontend/src/components/DeckCard.tsx
+
 import React from "react";
-import { Link } from "react-router-dom";
-import { FlashcardDeck } from "../types/flashcard";
+import { useNavigate } from "react-router-dom";
 import {
   Layers,
-  Clock,
+  Play,
   Sparkles,
-  BookOpen,
-  ArrowRight,
   Trash2,
-  CheckCircle2,
+  BookOpen,
+  Calendar,
+  Award,
+  Eye,
 } from "lucide-react";
+import { FlashcardDeck } from "../types/flashcard";
 
-export interface DeckCardProps {
+interface DeckCardProps {
   deck: FlashcardDeck;
+  onDelete?: (deckId: string) => void;
   onDeleteDeck?: (deckId: string) => void;
+  onGenerateAI?: (deckId: string) => void;
 }
 
-export const DeckCard: React.FC<DeckCardProps> = ({ deck, onDeleteDeck }) => {
-  const deckId = deck.deck_id || deck.id;
-  const cardCount = deck.card_count || 0;
-  const dueCount = deck.due_count || 0;
-  const mastery = Math.round(
-    deck.mastery_percentage ||
-      (cardCount > 0 ? ((cardCount - dueCount) / cardCount) * 100 : 0),
+export const DeckCard: React.FC<DeckCardProps> = ({
+  deck,
+  onDelete,
+  onDeleteDeck,
+  onGenerateAI,
+}) => {
+  const navigate = useNavigate();
+  const deckId = deck.deck_id || deck.id || "";
+
+  const handleStudy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (deckId) {
+      navigate(`/flashcards/${deckId}/study`);
+    }
+  };
+
+  const handleInspect = () => {
+    if (deckId) {
+      navigate(`/flashcards/deck/${deckId}`);
+    }
+  };
+
+  const handleDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onDelete) {
+      onDelete(deckId);
+    } else if (onDeleteDeck) {
+      onDeleteDeck(deckId);
+    }
+  };
+
+  const handleGenerate = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onGenerateAI) {
+      onGenerateAI(deckId);
+    }
+  };
+
+  const totalCards = deck.card_count ?? deck.total_cards ?? 0;
+  const dueCards = deck.due_count ?? 0;
+  const masteryPercentage = Math.round(
+    deck.mastery_percentage ?? deck.target_mastery ?? 0,
   );
+  const subjectName = deck.subject || (deck.tags && deck.tags[0]) || "General";
 
   return (
-    <div className="bg-[#FFFFFF] border-2 border-[#DEDCCF] rounded-2xl p-5 shadow-sm hover:border-[#073B25] transition-all flex flex-col justify-between">
-      <div>
-        {/* Top Header: Subject Badge and Due Card Pill */}
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F1EBD9] text-[#073B25] border border-[#DEDCCF] text-xs font-bold uppercase tracking-wider">
-            <BookOpen className="w-3.5 h-3.5 text-[#073B25]" />
-            <span>{deck.subject || "General Study"}</span>
+    <div
+      onClick={handleInspect}
+      className="bg-[#FFFFFF] border-2 border-[#073B25] rounded-3xl p-6 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
+    >
+      <div className="space-y-4">
+        {/* Header Tags & Delete Action */}
+        <div className="flex items-start justify-between">
+          <div className="flex flex-wrap gap-1.5 max-w-[80%]">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#FAF7ED] text-[#073B25] border border-[#DEDCCF]">
+              {subjectName}
+            </span>
+            {deck.tags &&
+              deck.tags.slice(0, 2).map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#FAF7ED] text-[#777C76] border border-[#DEDCCF]"
+                >
+                  #{tag}
+                </span>
+              ))}
           </div>
 
-          {dueCount > 0 ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D6A928] text-[#252A26] text-xs font-bold">
-              <Clock className="w-3.5 h-3.5 text-[#252A26]" />
-              <span>{dueCount} Due</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F1EBD9] text-[#073B25] border border-[#DEDCCF] text-xs font-semibold">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#073B25]" />
-              <span>Reviewed</span>
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="p-1.5 text-[#777C76] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+            title="Delete Deck"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Deck Title & Description */}
-        <h3 className="text-lg font-bold text-[#073B25] mb-1 leading-snug line-clamp-1">
-          {deck.title}
-        </h3>
-        <p className="text-xs text-[#777C76] mb-4 line-clamp-2 leading-relaxed">
-          {deck.description ||
-            "No description provided for this flashcard deck."}
-        </p>
-
-        {/* Mastery Progress Bar */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between text-xs font-semibold mb-1">
-            <span className="text-[#777C76]">Mastery Rate</span>
-            <span className="text-[#073B25]">{mastery}%</span>
-          </div>
-          <div className="w-full h-2 rounded-full bg-[#F1EBD9] overflow-hidden">
-            <div
-              className="h-full bg-[#B7D82D] transition-all duration-300"
-              style={{ width: `${Math.min(100, Math.max(0, mastery))}%` }}
-            />
-          </div>
+        {/* Title & Description */}
+        <div className="space-y-1.5">
+          <h3 className="text-xl font-bold text-[#073B25] group-hover:text-[#052D1B] transition-colors leading-snug">
+            {deck.title}
+          </h3>
+          <p className="text-xs text-[#777C76] line-clamp-2 leading-relaxed">
+            {deck.description || "No description provided."}
+          </p>
         </div>
 
-        {/* Card Metrics Counter */}
-        <div className="flex items-center gap-4 text-xs font-medium text-[#777C76] py-2 border-t border-[#DEDCCF] mb-4">
-          <div className="flex items-center gap-1">
-            <Layers className="w-3.5 h-3.5 text-[#073B25]" />
-            <span>{cardCount} Cards</span>
-          </div>
-          {deck.document_ids && deck.document_ids.length > 0 && (
-            <div className="flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-[#D6A928]" />
-              <span>RAG Linked</span>
+        {/* Core Metric Counters */}
+        <div className="grid grid-cols-3 gap-2 py-3 px-3.5 bg-[#FAF7ED] border border-[#DEDCCF] rounded-2xl text-center">
+          <div>
+            <div className="text-base font-black text-[#073B25]">
+              {totalCards}
             </div>
-          )}
+            <div className="text-[9px] font-bold text-[#777C76] uppercase">
+              Total Cards
+            </div>
+          </div>
+          <div>
+            <div className="text-base font-black text-[#D6A928]">
+              {dueCards}
+            </div>
+            <div className="text-[9px] font-bold text-[#777C76] uppercase">
+              Due Now
+            </div>
+          </div>
+          <div>
+            <div className="text-base font-black text-[#073B25]">
+              {masteryPercentage}%
+            </div>
+            <div className="text-[9px] font-bold text-[#777C76] uppercase">
+              Mastery
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Action Footer */}
-      <div className="flex items-center justify-between gap-2 pt-2">
-        <Link
-          to={`/flashcards/deck/${deckId}`}
-          className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#073B25] text-[#FAF7ED] hover:bg-[#052D1B] font-semibold text-xs transition-colors"
+      <div className="pt-5 mt-4 border-t border-[#DEDCCF] flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={handleGenerate}
+          className="flex items-center space-x-1.5 px-3 py-2 bg-[#FAF7ED] border border-[#DEDCCF] text-[#073B25] font-bold text-xs rounded-xl hover:bg-[#F1EBD9] transition-colors"
+          title="Generate Flashcards with AI"
         >
-          <span>{dueCount > 0 ? "Study Now" : "Review Deck"}</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+          <Sparkles className="w-3.5 h-3.5 text-[#D6A928]" />
+          <span>AI Add</span>
+        </button>
 
-        {onDeleteDeck && (
+        <div className="flex items-center space-x-2">
           <button
             type="button"
-            onClick={() => onDeleteDeck(deckId)}
-            title="Delete Study Deck"
-            className="p-2 rounded-xl bg-[#FAF7ED] border border-[#DEDCCF] text-[#777C76] hover:text-red-700 hover:bg-[#F1EBD9] transition-colors"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleInspect();
+            }}
+            className="flex items-center space-x-1 px-3 py-2 bg-[#FFFFFF] border-2 border-[#DEDCCF] text-[#073B25] font-bold text-xs rounded-xl hover:bg-[#FAF7ED] transition-colors"
           >
-            <Trash2 className="w-4 h-4" />
+            <Eye className="w-3.5 h-3.5 text-[#777C76]" />
+            <span>Inspect</span>
           </button>
-        )}
+
+          <button
+            type="button"
+            onClick={handleStudy}
+            className="flex items-center space-x-1.5 px-4 py-2 bg-[#073B25] text-[#FAF7ED] font-bold text-xs rounded-xl hover:bg-[#052D1B] transition-colors shadow-sm"
+          >
+            <Play className="w-3.5 h-3.5 text-[#B7D82D]" />
+            <span>Study {dueCards > 0 ? `(${dueCards})` : ""}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

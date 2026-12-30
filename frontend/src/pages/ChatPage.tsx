@@ -3,8 +3,10 @@
  * ============================================================================
  * Socratic Conversational Study Workspace Page.
  * Coordinates real-time chat, deferred session creation, and RAG citations.
+ * Supports all 5 backend AI Tutor Persona Strategies (Default: Peer Study Buddy).
  * ============================================================================
  */
+
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { chatApi } from "../api/services";
@@ -12,14 +14,17 @@ import { ChatMessage, RAGCitation } from "../types/api";
 import { MessageBubble } from "../components/MessageBubble";
 import { ChatInput } from "../components/ChatInput";
 import { useAuth } from "../context/AuthContext";
-import { PersonaSelector, PersonaId } from "../components/PersonaSelector";
+import {
+  PersonaSelector,
+  PersonaId,
+  PERSONA_REGISTRY,
+} from "../components/PersonaSelector";
 import { AdaptiveMasteryBar } from "../components/AdaptiveMasteryBar";
 import { CitationInspectorDrawer } from "../components/CitationInspectorDrawer";
 import { computeMasteryEstimate } from "../utils/mastery";
 import {
   MessageSquare,
   Sparkles,
-  BookOpen,
   Loader2,
   AlertCircle,
   HelpCircle,
@@ -36,7 +41,7 @@ export const ChatPage: React.FC = () => {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionTitle, setSessionTitle] = useState<string>("New Study Session");
-  const [activePersona, setActivePersona] = useState<PersonaId>("socratic");
+  const [activePersona, setActivePersona] = useState<PersonaId>("study_buddy");
   const [isLoadingSession, setIsLoadingSession] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -66,10 +71,15 @@ export const ChatPage: React.FC = () => {
         chatApi.getSession(id),
         chatApi.getMessages(id, 0, 100),
       ]);
+
       setSessionTitle(sessionData.title || "Study Session");
-      if (sessionData.persona_id) {
+      if (
+        sessionData.persona_id &&
+        sessionData.persona_id in PERSONA_REGISTRY
+      ) {
         setActivePersona(sessionData.persona_id as PersonaId);
       }
+
       const loadedMessages = Array.isArray(messagesData)
         ? messagesData
         : (messagesData as { messages?: ChatMessage[] })?.messages || [];
@@ -99,7 +109,7 @@ export const ChatPage: React.FC = () => {
     } else {
       // Standby state for new conversation
       setSessionTitle("New Study Session");
-      setActivePersona("socratic");
+      setActivePersona("study_buddy");
       setMessages([]);
       setErrorMessage(null);
     }
@@ -194,6 +204,7 @@ export const ChatPage: React.FC = () => {
           : "Unable to generate response. Please try again.";
       setErrorMessage(errorMsg);
       setLastFailedPrompt(content);
+
       // Clean up empty assistant placeholder if streaming failed before any tokens arrived
       setMessages((prev) =>
         prev.filter(
@@ -209,21 +220,24 @@ export const ChatPage: React.FC = () => {
     handleSendMessage(prompt);
   };
 
+  const activePersonaMeta =
+    PERSONA_REGISTRY[activePersona] || PERSONA_REGISTRY.study_buddy;
+
   return (
     <div className="flex-1 flex flex-col h-full max-h-full max-w-5xl w-full mx-auto p-2 sm:p-4 font-sans overflow-hidden min-h-0">
       {/* 1. Header Toolbar with Persona Selector & Adaptive Mastery */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-white dark:bg-[#073B25] border border-[#DEDCCF] dark:border-[#052D1B] rounded-2xl shadow-xs mb-3 flex-shrink-0 gap-3">
+      <div className="flex items-center justify-between px-4 py-2.5 bg-white border border-[#DEDCCF] rounded-2xl shadow-xs mb-3 flex-shrink-0 gap-3">
         {/* Left: Session Title & Vector Grounding Status */}
         <div className="flex items-center space-x-3 truncate min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#052D1B] border border-[#D6A928]/40 flex items-center justify-center text-[#D6A928] flex-shrink-0">
             <MessageSquare className="w-4 h-4" />
           </div>
           <div className="truncate">
-            <h2 className="text-sm font-bold text-[#073B25] dark:text-white truncate leading-tight">
+            <h2 className="text-sm font-bold text-[#073B25] truncate leading-tight">
               {sessionTitle}
             </h2>
-            <p className="text-[11px] text-[#777C76] dark:text-[#F1EBD9]/60 flex items-center space-x-1">
-              <span className="text-[#B7D82D] font-medium">RAG Grounded</span>
+            <p className="text-[11px] text-[#777C76] flex items-center space-x-1">
+              <span className="text-[#073B25] font-semibold">RAG Grounded</span>
               <span className="text-[#D6A928]">•</span>
               <span className="truncate">{messages.length} exchanges</span>
             </p>
@@ -247,7 +261,7 @@ export const ChatPage: React.FC = () => {
 
       {/* 2. Error Banner */}
       {errorMessage && (
-        <div className="p-3 bg-white dark:bg-[#052D1B] border border-red-600 rounded-xl flex items-center space-x-2 text-red-600 text-xs mb-3 flex-shrink-0">
+        <div className="p-3 bg-white border border-red-600 rounded-xl flex items-center space-x-2 text-red-600 text-xs mb-3 flex-shrink-0">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span className="flex-1 font-medium">{errorMessage}</span>
           {lastFailedPrompt && (
@@ -280,7 +294,7 @@ export const ChatPage: React.FC = () => {
       )}
 
       {/* 3. Messages Stream Scroll Container */}
-      <div className="flex-1 overflow-y-auto px-2 sm:px-4 py-2 space-y-2 rounded-2xl bg-white/60 dark:bg-[#052D1B]/40 border border-[#DEDCCF]/60 dark:border-[#052D1B]">
+      <div className="flex-1 overflow-y-auto px-2 sm:px-4 py-2 space-y-2 rounded-2xl bg-white/60 border border-[#DEDCCF]/60">
         {isLoadingSession ? (
           <div className="h-full flex flex-col items-center justify-center space-y-2 text-[#777C76]">
             <Loader2 className="w-7 h-7 animate-spin text-[#D6A928]" />
@@ -289,17 +303,21 @@ export const ChatPage: React.FC = () => {
         ) : messages.length === 0 ? (
           /* Empty State: Suggested Prompt Starters */
           <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-6">
-            <div className="w-14 h-14 rounded-2xl bg-[#FAF7ED] dark:bg-[#073B25] border border-[#D6A928]/40 flex items-center justify-center text-[#D6A928]">
+            <div className="w-14 h-14 rounded-2xl bg-[#FAF7ED] border border-[#D6A928]/40 flex items-center justify-center text-[#D6A928]">
               <Sparkles className="w-7 h-7 text-[#D6A928]" />
             </div>
+
             <div className="max-w-md space-y-1.5">
-              <h3 className="text-lg font-bold text-[#073B25] dark:text-white">
+              <h3 className="text-lg font-bold text-[#073B25]">
                 How can I guide your study today?
               </h3>
-              <p className="text-xs text-[#777C76] dark:text-[#F1EBD9]/70 leading-relaxed">
-                I am your Socratic AI Tutor. I help you understand core concepts
-                by asking guided questions and grounding explanations in your
-                Document Vault.
+              <p className="text-xs text-[#777C76] leading-relaxed">
+                Currently studying in{" "}
+                <span className="font-bold text-[#073B25]">
+                  {activePersonaMeta.name}
+                </span>{" "}
+                mode. Ask questions, clarify theorems, or ground discussions in
+                your Document Vault.
               </p>
             </div>
 
@@ -312,13 +330,13 @@ export const ChatPage: React.FC = () => {
                     "Can you explain the main concept of my uploaded study notes?",
                   )
                 }
-                className="p-3 rounded-xl bg-white dark:bg-[#073B25] border border-[#DEDCCF] dark:border-[#052D1B] hover:border-[#D6A928] text-xs space-y-1.5 transition-all text-left"
+                className="p-3 rounded-xl bg-white border border-[#DEDCCF] hover:border-[#D6A928] text-xs space-y-1.5 transition-all text-left"
               >
-                <div className="flex items-center space-x-1.5 text-[#073B25] dark:text-[#D6A928] font-bold">
+                <div className="flex items-center space-x-1.5 text-[#073B25] font-bold">
                   <Lightbulb className="w-3.5 h-3.5 text-[#D6A928]" />
                   <span>Explain Concepts</span>
                 </div>
-                <p className="text-[#777C76] dark:text-[#F1EBD9]/60 text-[11px] leading-snug">
+                <p className="text-[#777C76] text-[11px] leading-snug">
                   Break down difficult textbook formulas and theorems
                   step-by-step.
                 </p>
@@ -331,13 +349,13 @@ export const ChatPage: React.FC = () => {
                     "Quiz me with 3 challenging questions from my documents.",
                   )
                 }
-                className="p-3 rounded-xl bg-white dark:bg-[#073B25] border border-[#DEDCCF] dark:border-[#052D1B] hover:border-[#B7D82D] text-xs space-y-1.5 transition-all text-left"
+                className="p-3 rounded-xl bg-white border border-[#DEDCCF] hover:border-[#073B25] text-xs space-y-1.5 transition-all text-left"
               >
-                <div className="flex items-center space-x-1.5 text-[#073B25] dark:text-[#B7D82D] font-bold">
-                  <HelpCircle className="w-3.5 h-3.5 text-[#B7D82D]" />
+                <div className="flex items-center space-x-1.5 text-[#073B25] font-bold">
+                  <HelpCircle className="w-3.5 h-3.5 text-[#073B25]" />
                   <span>Socratic Quiz</span>
                 </div>
-                <p className="text-[#777C76] dark:text-[#F1EBD9]/60 text-[11px] leading-snug">
+                <p className="text-[#777C76] text-[11px] leading-snug">
                   Test your mastery through active recall and guided Socratic
                   questions.
                 </p>
@@ -350,13 +368,13 @@ export const ChatPage: React.FC = () => {
                     "Review this code implementation and explain its time complexity:",
                   )
                 }
-                className="p-3 rounded-xl bg-white dark:bg-[#073B25] border border-[#DEDCCF] dark:border-[#052D1B] hover:border-[#D6A928] text-xs space-y-1.5 transition-all text-left"
+                className="p-3 rounded-xl bg-white border border-[#DEDCCF] hover:border-[#D6A928] text-xs space-y-1.5 transition-all text-left"
               >
-                <div className="flex items-center space-x-1.5 text-[#073B25] dark:text-[#D6A928] font-bold">
+                <div className="flex items-center space-x-1.5 text-[#073B25] font-bold">
                   <Code className="w-3.5 h-3.5 text-[#D6A928]" />
                   <span>Code & Complexity</span>
                 </div>
-                <p className="text-[#777C76] dark:text-[#F1EBD9]/60 text-[11px] leading-snug">
+                <p className="text-[#777C76] text-[11px] leading-snug">
                   Inspect algorithms, verify edge cases, and analyze Big-O
                   complexity.
                 </p>
@@ -375,10 +393,11 @@ export const ChatPage: React.FC = () => {
 
         {/* Live Thinking Indicator Bubble */}
         {isSending && (
-          <div className="flex items-center space-x-2.5 p-3 rounded-2xl bg-white dark:bg-[#073B25] border border-[#DEDCCF] dark:border-[#052D1B] w-fit shadow-xs animate-pulse">
-            <Sparkles className="w-4 h-4 text-[#B7D82D] animate-spin" />
-            <span className="text-xs font-semibold text-[#073B25] dark:text-[#FAF7ED]">
-              Socratic Tutor is searching notes and formulating thoughts...
+          <div className="flex items-center space-x-2.5 p-3 rounded-2xl bg-white border border-[#DEDCCF] w-fit shadow-xs animate-pulse">
+            <Sparkles className="w-4 h-4 text-[#D6A928] animate-spin" />
+            <span className="text-xs font-semibold text-[#073B25]">
+              {activePersonaMeta.name} is searching notes and formulating
+              thoughts...
             </span>
           </div>
         )}
