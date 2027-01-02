@@ -28,7 +28,6 @@ class ReviewRating(IntEnum):
 # ==========================================
 # Flashcard Item Schemas
 # ==========================================
-
 class FlashcardBase(BaseModel):
     """Base attributes for an individual flashcard."""
     front: str = Field(..., min_length=1, max_length=1000, description="Front prompt/question of the card")
@@ -97,7 +96,6 @@ class FlashcardResponse(BaseModel):
 # ==========================================
 # Flashcard Deck Schemas
 # ==========================================
-
 class DeckBase(BaseModel):
     """Base attributes for a study flashcard deck."""
     title: str = Field(..., min_length=1, max_length=120, description="Title of the deck")
@@ -164,7 +162,6 @@ class DeckDetailResponse(DeckResponse):
 # ==========================================
 # Review & SM-2 Payloads
 # ==========================================
-
 class SM2ReviewRequest(BaseModel):
     """Payload submitted when grading a flashcard."""
     rating: ReviewRating = Field(..., description="Student rating from 1 (Again) to 5 (Easy)")
@@ -187,15 +184,15 @@ class SM2ReviewResponse(BaseModel):
 
 
 # ==========================================
-# AI Generation Schemas
+# AI Generation Schemas (Option 1 Grounded & Topic Support)
 # ==========================================
-
 class AIGenerateCardsRequest(BaseModel):
-    """Payload to trigger AI flashcard generation from linked document vault chunks."""
+    """Payload to trigger AI flashcard generation from linked document vault chunks or study notes/topics."""
     deck_id: str = Field(..., description="Target deck identifier")
-    document_id: str = Field(..., description="Source document ID to extract cards from")
+    document_id: Optional[str] = Field(None, description="Optional source document ID to extract cards from")
+    source_text: Optional[str] = Field(None, max_length=15000, description="Optional raw study notes or syllabus text")
     max_cards: int = Field(default=10, ge=1, le=30, description="Maximum number of cards to generate")
-    focus_topic: Optional[str] = Field(None, max_length=200, description="Optional topic focus")
+    focus_topic: Optional[str] = Field(None, max_length=200, description="Optional topic or subject focus")
 
 
 class AIGenerateCardsResponse(BaseModel):
@@ -204,11 +201,11 @@ class AIGenerateCardsResponse(BaseModel):
     generated_count: int
     cards: List[FlashcardResponse]
     message: str
-    
-# ==========================================
-# Study Session & Queue Schemas (Phase 5, Lesson 4)
-# ==========================================
 
+
+# ==========================================
+# Study Session & Queue Schemas
+# ==========================================
 class StudyQueueResponse(BaseModel):
     """Assembled study queue for a deck session."""
     deck_id: str
@@ -263,7 +260,8 @@ class SessionReviewResponse(BaseModel):
     message: str
 
     model_config = ConfigDict(from_attributes=True)
-    
+
+
 class SessionCompleteResponse(BaseModel):
     """Summary metrics returned upon completing a study session."""
     session_id: str

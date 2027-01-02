@@ -9,10 +9,12 @@ import logging
 from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+
 from app.config import settings
 from app.core.dependencies import (
     get_chat_repo,
     get_current_user,
+    get_optional_user,
     get_document_repo,
     get_pagination,
 )
@@ -53,9 +55,11 @@ vector_store = VectorStoreService()
 embedding_service = EmbeddingService()
 
 
-def _get_user_id(current_user: dict) -> str:
-    """Safely extract user ID whether stored as 'user_id' or '_id'."""
-    return str(current_user.get("user_id") or current_user.get("_id", "anonymous"))
+def _get_user_id(current_user: Optional[dict]) -> str:
+    """Safely extract user ID whether stored as 'user_id' or '_id', defaulting to guest_user."""
+    if not current_user:
+        return "guest_user"
+    return str(current_user.get("user_id") or current_user.get("_id", "guest_user"))
 
 
 def _resolve_pagination(pagination: PaginationParams) -> tuple[int, int]:
@@ -78,13 +82,14 @@ def get_coaching_service(
 # ============================================================================
 # Session Management Endpoints
 # ============================================================================
+
 @router.post("/sessions", response_model=ChatSessionResponse, status_code=status.HTTP_201_CREATED)
 async def create_session(
     session_data: ChatSessionCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
-    """Create a new chat session for the authenticated student."""
+    """Create a new chat session for the authenticated student or guest."""
     user_id = _get_user_id(current_user)
     session = await chat_repo.create_session(
         user_id=user_id,
@@ -95,11 +100,18 @@ async def create_session(
 
 @router.get("/sessions", response_model=List[ChatSessionResponse])
 async def list_sessions(
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     pagination: PaginationParams = Depends(get_pagination),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
-    """List all chat sessions belonging to the authenticated student."""
+    """
+    List all chat sessions belonging to the authenticated student.
+    Model B: Unauthenticated guests have no persistent sidebar history;
+    returns an empty list [] with status 200 OK.
+    """
+    if not current_user:
+        return []
+
     user_id = _get_user_id(current_user)
     skip, limit = _resolve_pagination(pagination)
     result = await chat_repo.list_sessions(user_id=user_id, skip=skip, limit=limit)
@@ -110,7 +122,7 @@ async def list_sessions(
 @router.get("/sessions/{session_id}", response_model=ChatSessionResponse)
 async def get_session(
     session_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Retrieve details for a single chat session."""
@@ -127,7 +139,7 @@ async def get_session(
 @router.get("/sessions/{session_id}/full")
 async def get_session_full(
     session_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Retrieve full details of a session together with all its messages."""
@@ -146,7 +158,7 @@ async def get_session_full(
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_session(
     session_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Delete a chat session and all its associated messages."""
@@ -163,7 +175,7 @@ async def delete_session(
 @router.get("/sessions/{session_id}/messages", response_model=List[MessageResponse])
 async def get_messages(
     session_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     pagination: PaginationParams = Depends(get_pagination),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
@@ -186,6 +198,7 @@ async def get_messages(
 # ============================================================================
 # Messaging & AI Interaction Endpoints
 # ============================================================================
+
 @router.post(
     "/sessions/{session_id}/messages",
     response_model=MessageResponse,
@@ -194,7 +207,7 @@ async def get_messages(
 async def send_message(
     session_id: str,
     msg_data: MessageCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Send a message to the AI assistant using resilient fallbacks and vector RAG context."""
@@ -227,6 +240,7 @@ async def send_message(
         "You are an encouraging, precise, and world-class AI Study Assistant. "
         "Help the student understand concepts deeply through step-by-step explanations."
     )
+
     try:
         search_res = await vector_store.search_collection(
             collection_name=collection_name,
@@ -284,7 +298,7 @@ async def send_message(
 async def stream_message(
     session_id: str,
     msg_data: MessageCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Stream AI response chunks using Server-Sent Events (SSE) grounded in document vectors."""
@@ -303,6 +317,7 @@ async def stream_message(
         role="user",
         content=msg_data.content,
     )
+
     history_data = await chat_repo.get_messages(
         session_id=session_id, user_id=user_id, skip=0, limit=20
     )
@@ -314,6 +329,7 @@ async def stream_message(
         "You are an encouraging, precise, and world-class AI Study Assistant. "
         "Help the student understand concepts deeply through step-by-step explanations."
     )
+
     try:
         search_res = await vector_store.search_collection(
             collection_name=collection_name,
@@ -349,6 +365,7 @@ async def stream_message(
                 accumulated_chunks.append(chunk)
                 payload = json.dumps({"chunk": chunk})
                 yield f"data: {payload}\n\n"
+
             full_text = "".join(accumulated_chunks)
             await chat_repo.add_message(
                 session_id=session_id,
@@ -387,10 +404,11 @@ async def stream_message(
 # ============================================================================
 # Synchronous Summarization Endpoint
 # ============================================================================
+
 @router.post("/sessions/{session_id}/summarize", response_model=SummaryResponse)
 async def summarize_session_sync(
     session_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Synchronously summarize session history and update database."""
@@ -402,6 +420,7 @@ async def summarize_session_sync(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chat session not found",
         )
+
     messages_data = await chat_repo.get_messages(
         session_id=session_id, user_id=user_id, skip=0, limit=100
     )
@@ -412,16 +431,19 @@ async def summarize_session_sync(
             summary="No messages to summarize.",
             messages_summarized=0,
         )
+
     ai_result = await ai_service.chat(
         messages=messages,
         system_instruction="Summarize the key study concepts covered in this conversation concisely.",
     )
     summary_text = ai_result if isinstance(ai_result, str) else ai_result.get("answer", "")
+
     await chat_repo.update_summary(
         session_id=session_id,
         user_id=user_id,
         summary=summary_text,
     )
+
     return SummaryResponse(
         session_id=session_id,
         summary=summary_text,
@@ -432,6 +454,7 @@ async def summarize_session_sync(
 # ============================================================================
 # Advanced Pedagogical & Tool Endpoints
 # ============================================================================
+
 @router.post("/sessions/{session_id}/grounded", response_model=GroundedChatResponse)
 async def grounded_chat_endpoint(
     session_id: str,
@@ -440,7 +463,7 @@ async def grounded_chat_endpoint(
     chat_repo: ChatRepository = Depends(get_chat_repo),
     doc_repo: DocumentRepository = Depends(get_document_repo),
 ):
-    """Answer student queries grounded strictly in uploaded study documents."""
+    """Answer student queries grounded strictly in uploaded study documents (Requires Account)."""
     user_id = _get_user_id(current_user)
     await check_rate_limit(user_id)
     session = await chat_repo.get_session(session_id=session_id, user_id=user_id)
@@ -449,6 +472,7 @@ async def grounded_chat_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chat session not found",
         )
+
     grounding_service = GroundingService(doc_repo=doc_repo, ai_service=ai_service)
     return await grounding_service.generate_grounded_response(
         user_id=user_id,
@@ -462,7 +486,7 @@ async def grounded_chat_endpoint(
 async def tools_chat_endpoint(
     session_id: str,
     request: ToolChatRequest,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Execute AI interaction with tool assistance (calculator, dictionary, study timer)."""
@@ -474,6 +498,7 @@ async def tools_chat_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chat session not found",
         )
+
     messages = [{"role": "user", "content": request.prompt}]
     result = await ai_service.chat(messages=messages, enable_tools=True)
     if isinstance(result, dict):
@@ -489,7 +514,7 @@ async def tools_chat_endpoint(
 async def coaching_chat_endpoint(
     session_id: str,
     request: CoachingTurnRequest,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     coaching_service: CoachingService = Depends(get_coaching_service),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
@@ -502,6 +527,7 @@ async def coaching_chat_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chat session not found",
         )
+
     return await coaching_service.conduct_coaching_turn(
         session_id=session_id,
         user_id=user_id,
@@ -518,6 +544,7 @@ async def get_resilience_status():
 # ============================================================================
 # Background Processing Endpoints
 # ============================================================================
+
 @router.post(
     "/sessions/{session_id}/summarize/background",
     response_model=BackgroundJobResponse,
@@ -526,7 +553,7 @@ async def get_resilience_status():
 async def summarize_session_in_background(
     session_id: str,
     background_tasks: BackgroundTasks,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """
@@ -541,12 +568,14 @@ async def summarize_session_in_background(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chat session not found",
         )
+
     background_tasks.add_task(
         generate_session_summary_task,
         session_id=session_id,
         user_id=user_id,
         chat_repo=chat_repo,
     )
+
     return BackgroundJobResponse(
         session_id=session_id,
         job_type="session_summarization",
@@ -561,7 +590,7 @@ async def summarize_session_in_background(
 )
 async def get_session_summary_status(
     session_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: Optional[dict] = Depends(get_optional_user),
     chat_repo: ChatRepository = Depends(get_chat_repo),
 ):
     """Check if the background summary has been completed and saved in MongoDB."""
@@ -572,6 +601,7 @@ async def get_session_summary_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chat session not found",
         )
+
     summary = session.get("summary")
     return BackgroundJobStatus(
         session_id=session_id,

@@ -12,7 +12,6 @@ from httpx import AsyncClient
 from app.api.flashcards import get_ai_service, get_vector_store_service
 from app.main import app
 
-
 MOCK_GEMINI_CARDS_JSON = json.dumps({
     "cards": [
         {
@@ -33,11 +32,13 @@ MOCK_GEMINI_CARDS_JSON = json.dumps({
 def mock_ai_service():
     """Mock AIService returning valid structured flashcard JSON."""
     service = MagicMock()
+    service.chat = AsyncMock(return_value={"answer": MOCK_GEMINI_CARDS_JSON})
     model_mock = AsyncMock()
     content_mock = MagicMock()
     content_mock.text = MOCK_GEMINI_CARDS_JSON
     model_mock.generate_content.return_value = content_mock
     service.client.models = model_mock
+    service.client.aio.models = model_mock
     return service
 
 
@@ -115,7 +116,6 @@ class TestAIFlashcardGenerationAPI:
             assert deck_check["card_count"] == 2
             assert deck_check["due_count"] == 2  # New cards are due immediately
             assert doc_id in deck_check["document_ids"]
-
         finally:
             app.dependency_overrides.clear()
 

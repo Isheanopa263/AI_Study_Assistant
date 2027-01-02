@@ -6,6 +6,7 @@
  * adapts FastAPI Pydantic responses to normalized frontend interfaces.
  * ============================================================================
  */
+
 import { apiClient } from "./client";
 import {
   User,
@@ -37,6 +38,7 @@ import {
 // ============================================================================
 // Internal Normalizers (Backend Pydantic <-> Frontend State)
 // ============================================================================
+
 interface RawBackendSession {
   session_id?: string;
   id?: string;
@@ -57,7 +59,7 @@ function normalizeSession(raw: RawBackendSession): ChatSession {
     user_id: raw.user_id,
     title: raw.title || "New Study Session",
     summary: raw.summary ?? null,
-    persona_id: raw.persona_id || "socratic",
+    persona_id: raw.persona_id || "study_buddy",
     message_count: raw.message_count ?? 0,
     created_at: raw.created_at,
     updated_at: raw.updated_at || raw.created_at,
@@ -115,6 +117,7 @@ function normalizeDocument(raw: RawBackendDocument): DocumentItem {
   const resolvedName = raw.filename || raw.title || "Untitled Document";
   const resolvedSize = raw.file_size_bytes ?? raw.file_size ?? 0;
   const resolvedChunks = raw.total_chunks ?? raw.chunk_count ?? 0;
+
   return {
     id: resolvedId,
     document_id: resolvedId,
@@ -144,10 +147,12 @@ export const authApi = {
     );
     return response.data;
   },
+
   async register(data: RegisterRequest): Promise<User> {
     const response = await apiClient.post<User>("/auth/register", data);
     return response.data;
   },
+
   async getMe(): Promise<User> {
     const response = await apiClient.get<User>("/auth/me");
     return response.data;
@@ -162,6 +167,7 @@ export const healthApi = {
     const response = await apiClient.get<HealthResponse>("/health");
     return response.data;
   },
+
   async getResilienceStatus(): Promise<ResilienceStatus> {
     const response = await apiClient.get<ResilienceStatus>(
       "/chat/resilience/status",
@@ -178,6 +184,7 @@ export const personasApi = {
     const response = await apiClient.get<PersonaListResponse>("/personas");
     return response.data;
   },
+
   async getById(personaId: string): Promise<Persona> {
     const response = await apiClient.get<Persona>(`/personas/${personaId}`);
     return response.data;
@@ -193,6 +200,7 @@ export const adaptiveApi = {
       await apiClient.get<AdaptiveProfileResponse>("/adaptive/profile");
     return response.data;
   },
+
   async updateProfile(
     data: UpdateAdaptiveProfileRequest,
   ): Promise<AdaptiveProfileResponse> {
@@ -202,6 +210,7 @@ export const adaptiveApi = {
     );
     return response.data;
   },
+
   async getRecommendations(): Promise<AdaptiveRecommendation[]> {
     const response = await apiClient.get<AdaptiveRecommendation[]>(
       "/adaptive/recommendations",
@@ -217,6 +226,7 @@ export const documentsApi = {
   async upload(file: File): Promise<DocumentUploadResponse> {
     const formData = new FormData();
     formData.append("file", file);
+
     const response = await apiClient.post<RawBackendDocument>(
       "/documents/upload-and-index",
       formData,
@@ -226,6 +236,7 @@ export const documentsApi = {
         },
       },
     );
+
     const doc = normalizeDocument(response.data);
     return {
       document_id: doc.id,
@@ -236,6 +247,7 @@ export const documentsApi = {
       message: "Document uploaded and indexed successfully.",
     };
   },
+
   async list(
     skip: number = 0,
     limit: number = 50,
@@ -250,9 +262,11 @@ export const documentsApi = {
     }>("/documents/", {
       params: { page, limit },
     });
+
     const docs = (response.data.documents || []).map(normalizeDocument);
     const totalCount =
       response.data.total ?? response.data.total_count ?? docs.length;
+
     return {
       documents: docs,
       total_count: totalCount,
@@ -261,6 +275,7 @@ export const documentsApi = {
       limit: response.data.limit ?? limit,
     };
   },
+
   async getById(documentId: string): Promise<DocumentDetailResponse> {
     const [docRes, chunksRes] = await Promise.all([
       apiClient.get<RawBackendDocument>(`/documents/${documentId}`),
@@ -300,6 +315,7 @@ export const documentsApi = {
       chunks: normalizedChunks,
     };
   },
+
   async delete(
     documentId: string,
   ): Promise<{ message: string; document_id: string }> {
@@ -309,6 +325,7 @@ export const documentsApi = {
       document_id: documentId,
     };
   },
+
   async reindex(
     documentId: string,
   ): Promise<{ message: string; document_id: string }> {
@@ -348,15 +365,18 @@ export const chatApi = {
     >("/chat/sessions", {
       params: { page, limit },
     });
+
     const rawList = Array.isArray(response.data)
       ? response.data
       : response.data.sessions || [];
     const sessions = rawList.map(normalizeSession);
+
     return {
       sessions,
       total_count: sessions.length,
     };
   },
+
   async createSession(
     request: CreateSessionRequest = {},
   ): Promise<ChatSession> {
@@ -366,12 +386,14 @@ export const chatApi = {
     });
     return normalizeSession(response.data);
   },
+
   async getSession(sessionId: string): Promise<ChatSession> {
     const response = await apiClient.get<RawBackendSession>(
       `/chat/sessions/${sessionId}`,
     );
     return normalizeSession(response.data);
   },
+
   async deleteSession(
     sessionId: string,
   ): Promise<{ message: string; session_id: string }> {
@@ -381,6 +403,7 @@ export const chatApi = {
       session_id: sessionId,
     };
   },
+
   async getMessages(
     sessionId: string,
     skip: number = 0,
@@ -395,6 +418,7 @@ export const chatApi = {
     );
     return (response.data || []).map(normalizeMessage);
   },
+
   async sendMessage(
     sessionId: string,
     request: SendMessageRequest,
@@ -404,6 +428,7 @@ export const chatApi = {
     >(`/chat/sessions/${sessionId}/messages`, {
       content: request.content,
     });
+
     if ("assistant_message" in response.data) {
       return {
         user_message: normalizeMessage(
@@ -416,6 +441,7 @@ export const chatApi = {
         detected_topics: response.data.detected_topics || [],
       };
     }
+
     const assistantMsg = normalizeMessage(response.data as RawBackendMessage);
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -425,14 +451,17 @@ export const chatApi = {
       content: request.content,
       created_at: new Date().toISOString(),
     };
+
     return {
       user_message: userMsg,
       assistant_message: assistantMsg,
       citations: assistantMsg.citations || [],
     };
   },
+
   /**
    * Consumes SSE token stream for real-time typewriter output.
+   * Robust to both JSON chunk schemas ({content: "..."}, {chunk: "..."}) and raw SSE text.
    */
   async streamMessage(
     sessionId: string,
@@ -448,33 +477,77 @@ export const chatApi = {
       },
       body: JSON.stringify({ content }),
     });
+
     if (!response.ok) {
       throw new Error(`Streaming request failed: ${response.statusText}`);
     }
+
     const reader = response.body?.getReader();
     if (!reader) {
       throw new Error("Unable to initialize response stream reader.");
     }
+
     const decoder = new TextDecoder();
     let buffer = "";
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n\n");
       buffer = lines.pop() || "";
+
       for (const line of lines) {
         const cleanLine = line.trim();
-        if (cleanLine.startsWith("data: ")) {
-          const jsonStr = cleanLine.substring(6).trim();
+        if (cleanLine.startsWith("data:")) {
+          const payload = cleanLine.slice(5).trim();
+          if (payload === "[DONE]") continue;
+
           try {
-            const data = JSON.parse(jsonStr);
-            if (data.chunk) {
-              onChunk(data.chunk);
+            const data = JSON.parse(payload);
+            const text =
+              typeof data === "string"
+                ? data
+                : (data?.content ??
+                  data?.chunk ??
+                  data?.text ??
+                  data?.delta ??
+                  data?.token ??
+                  data?.message ??
+                  "");
+            if (text) {
+              onChunk(text);
             }
           } catch {
-            // Ignore partial chunks
+            // Raw text payload fallback
+            if (payload) {
+              onChunk(payload);
+            }
           }
+        }
+      }
+    }
+
+    // Process any remaining text in the buffer
+    if (buffer.trim().startsWith("data:")) {
+      const payload = buffer.trim().slice(5).trim();
+      if (payload && payload !== "[DONE]") {
+        try {
+          const data = JSON.parse(payload);
+          const text =
+            typeof data === "string"
+              ? data
+              : (data?.content ??
+                data?.chunk ??
+                data?.text ??
+                data?.delta ??
+                data?.token ??
+                data?.message ??
+                "");
+          if (text) onChunk(text);
+        } catch {
+          if (payload) onChunk(payload);
         }
       }
     }

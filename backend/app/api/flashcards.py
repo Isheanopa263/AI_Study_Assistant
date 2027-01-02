@@ -1,13 +1,13 @@
 """
 FastAPI Router for Flashcards and Study Decks.
 Provides endpoints for deck CRUD, manual card management, due card retrieval,
-and SuperMemo-2 (SM-2) spaced repetition review submission.
+SuperMemo-2 (SM-2) spaced repetition reviews, and AI card distillation.
 """
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_optional_user
 from app.schemas.flashcards import (
     DeckCreate,
     DeckDetailResponse,
@@ -34,9 +34,6 @@ from app.services.vector_store_service import VectorStoreService
 from app.services.flashcard_service import FlashcardService
 from app.core.database import get_db
 
-
-
-
 router = APIRouter(prefix="/api/flashcards", tags=["flashcards"])
 
 
@@ -45,8 +42,12 @@ def get_flashcard_service(db=Depends(get_db)) -> FlashcardService:
     return FlashcardService(db)
 
 
-async def get_optional_user_id(current_user=Depends(get_current_user)) -> str:
+async def get_optional_user_id(
+    current_user: Optional[dict] = Depends(get_optional_user),
+) -> str:
     """Extracts user ID from current authenticated user, defaulting to guest."""
+    if not current_user:
+        return "guest_user"
     if hasattr(current_user, "id"):
         return str(current_user.id)
     if isinstance(current_user, dict):
@@ -57,7 +58,6 @@ async def get_optional_user_id(current_user=Depends(get_current_user)) -> str:
 # =============================================================================
 # Deck Endpoints
 # =============================================================================
-
 @router.post(
     "/decks",
     response_model=DeckResponse,
@@ -106,7 +106,6 @@ async def get_deck(
     deck = await service.get_deck_by_id(user_id=user_id, deck_id=deck_id)
     if not deck:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deck not found")
-
     cards = await service.get_cards_by_deck(user_id=user_id, deck_id=deck_id)
     deck["cards"] = cards
     return deck
@@ -151,7 +150,6 @@ async def delete_deck(
 # =============================================================================
 # Flashcard Item Endpoints
 # =============================================================================
-
 @router.post(
     "/decks/{deck_id}/cards",
     response_model=FlashcardResponse,
@@ -247,7 +245,6 @@ async def delete_card(
 # =============================================================================
 # SM-2 Review Submission Endpoint
 # =============================================================================
-
 @router.post(
     "/cards/{card_id}/review",
     response_model=SM2ReviewResponse,
@@ -316,7 +313,7 @@ def get_ai_flashcard_service(
     "/generate",
     response_model=AIGenerateCardsResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Generate grounded flashcards from a document using Gemini Flash",
+    summary="Generate flashcards from documents, notes, or topics using Gemini Flash",
 )
 async def generate_flashcards(
     request: AIGenerateCardsRequest,
@@ -324,7 +321,7 @@ async def generate_flashcards(
     ai_flashcard_service: AIFlashcardService = Depends(get_ai_flashcard_service),
 ):
     """
-    Distills text chunks from a verified document in the student's study vault
+    Distills text chunks from a verified document, pasted study notes, or subject topic
     into atomic Q&A flashcards with hints and adds them to the target deck.
     """
     try:
@@ -355,9 +352,10 @@ async def generate_flashcards_for_deck(
     """Direct deck-scoped route for AI flashcard generation."""
     request = AIGenerateCardsRequest(
         deck_id=deck_id,
-        document_id=payload.get("document_id", ""),
+        document_id=payload.get("document_id") or None,
+        source_text=payload.get("source_text") or None,
         max_cards=payload.get("count") or payload.get("max_cards", 5),
-        focus_topic=payload.get("focus_instructions") or payload.get("focus_topic"),
+        focus_topic=payload.get("focus_instructions") or payload.get("focus_topic") or payload.get("topic"),
     )
     try:
         return await ai_flashcard_service.generate_cards_from_document(
@@ -370,7 +368,8 @@ async def generate_flashcards_for_deck(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Flashcard generation failed: {str(e)}",
         )
-        
+
+
 def get_study_session_service(db=Depends(get_db)) -> StudySessionService:
     """Dependency provider for StudySessionService."""
     return StudySessionService(db)
@@ -379,7 +378,6 @@ def get_study_session_service(db=Depends(get_db)) -> StudySessionService:
 # =============================================================================
 # Study Queue & Session Management Endpoints
 # =============================================================================
-
 @router.get(
     "/decks/{deck_id}/queue",
     response_model=StudyQueueResponse,

@@ -5,6 +5,7 @@
  * Collects title, description, and subject taxonomy for new review decks.
  * ============================================================================
  */
+
 import React, { useState, useEffect } from "react";
 import { CreateDeckRequest } from "../types/flashcard";
 import { X, Layers, BookOpen, AlertCircle, Loader2 } from "lucide-react";
@@ -89,7 +90,6 @@ export const CreateDeckModal: React.FC<CreateDeckModalProps> = ({
               </p>
             </div>
           </div>
-
           <button
             type="button"
             onClick={onClose}
@@ -184,7 +184,6 @@ export const CreateDeckModal: React.FC<CreateDeckModalProps> = ({
             >
               Cancel
             </button>
-
             <button
               type="submit"
               disabled={isSubmitting || !title.trim()}

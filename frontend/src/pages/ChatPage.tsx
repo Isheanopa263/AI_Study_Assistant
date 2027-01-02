@@ -52,6 +52,7 @@ export const ChatPage: React.FC = () => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const isNewSessionCreationRef = useRef(false);
+  const prevAuthRef = useRef(isAuthenticated);
 
   /**
    * Auto-scroll viewport to the newest message.
@@ -116,14 +117,16 @@ export const ChatPage: React.FC = () => {
   }, [sessionId, loadSession]);
 
   /**
-   * Clear conversation state immediately on user logout
+   * Clear conversation state ONLY on actual transition from Authenticated -> Logged Out.
+   * Does NOT reset guest users who are creating or browsing sessions.
    */
   useEffect(() => {
-    if (!isAuthenticated && sessionId) {
+    if (prevAuthRef.current && !isAuthenticated && sessionId) {
       setMessages([]);
       setSessionTitle("New Study Session");
       navigate("/chat", { replace: true });
     }
+    prevAuthRef.current = isAuthenticated;
   }, [isAuthenticated, sessionId, navigate]);
 
   /**
@@ -176,6 +179,7 @@ export const ChatPage: React.FC = () => {
           title: titleSnippet,
           persona_id: activePersona,
         });
+
         currentSessionId = newSession.session_id || newSession.id;
         setSessionTitle(newSession.title);
 

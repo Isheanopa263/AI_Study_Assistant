@@ -9,7 +9,6 @@ import {
   FileText,
   FileSpreadsheet,
   FileCode,
-  Layers,
   Sparkles,
 } from "lucide-react";
 import { FlashcardDeck, Flashcard, ExportFormat } from "../types/flashcard";
@@ -60,7 +59,7 @@ export const DeckExportModal: React.FC<DeckExportModalProps> = ({
 
     if (format === "csv") {
       // RFC 4180 Standard CSV
-      const escapeCsv = (val: string) => {
+      const escapeCsv = (val?: string) => {
         if (!val) return '""';
         return `"${val.replace(/"/g, '""')}"`;
       };
@@ -74,20 +73,22 @@ export const DeckExportModal: React.FC<DeckExportModalProps> = ({
         "IntervalDays",
         "EaseFactor",
       ];
+
       const rows = cards.map((c) => [
         escapeCsv(c.front),
         escapeCsv(c.back),
-        escapeCsv(c.hint || ""),
+        escapeCsv(c.hint || (c.hints ? c.hints.join(", ") : "")),
         escapeCsv((c.tags || []).join(";")),
-        escapeCsv(c.state),
-        c.interval_days.toString(),
-        c.ease_factor.toFixed(2),
+        escapeCsv(c.state || "new"),
+        (c.interval_days ?? 0).toString(),
+        (c.ease_factor ?? 2.5).toFixed(2),
       ]);
 
       const csvContent = [
         header.join(","),
         ...rows.map((r) => r.join(",")),
       ].join("\n");
+
       return {
         content: csvContent,
         mimeType: "text/csv;charset=utf-8",
@@ -109,13 +110,13 @@ export const DeckExportModal: React.FC<DeckExportModalProps> = ({
       cards: cards.map((c) => ({
         front: c.front,
         back: c.back,
-        hint: c.hint,
+        hint: c.hint || (c.hints ? c.hints.join(", ") : ""),
         tags: c.tags,
-        state: c.state,
-        repetitions: c.repetitions,
-        interval_days: c.interval_days,
-        ease_factor: c.ease_factor,
-        due_date: c.due_date,
+        state: c.state || "new",
+        repetitions: c.repetitions ?? 0,
+        interval_days: c.interval_days ?? 0,
+        ease_factor: c.ease_factor ?? 2.5,
+        due_date: c.due_date || c.next_review || new Date().toISOString(),
       })),
     };
 
@@ -134,7 +135,6 @@ export const DeckExportModal: React.FC<DeckExportModalProps> = ({
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "_");
     const filename = `${sanitizedTitle}_export.${extension}`;
-
     const link = document.createElement("a");
     link.href = url;
     link.download = filename;
@@ -316,7 +316,6 @@ export const DeckExportModal: React.FC<DeckExportModalProps> = ({
               </>
             )}
           </button>
-
           <button
             type="button"
             onClick={handleDownload}

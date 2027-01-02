@@ -1,24 +1,19 @@
 # app/core/dependencies.py
 """
 FastAPI dependencies for authentication, pagination, and repository injection.
-
 Phase 2: get_current_user, get_pagination, get_token_from_header, get_optional_user
 Phase 3: get_document_repo, get_chat_repo, get_document_service
 """
-
 from fastapi import Depends, Header, HTTPException, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
-
 from app.core.database import get_db
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.chat_repository import ChatRepository
 from app.schemas.chat import PaginationParams
 
-
 # ──────────────────────────────────────────────
 # AUTHENTICATION (Phase 2 — unchanged)
 # ──────────────────────────────────────────────
-
 async def get_token_from_header(
     authorization: str | None = Header(default=None),
 ) -> str:
@@ -57,7 +52,6 @@ async def get_current_user(
             status_code=401,
             detail="Invalid or expired authentication token",
         )
-
     return {
         "user_id": str(user["_id"]),
         "email": user["email"],
@@ -68,13 +62,14 @@ async def get_current_user(
 
 async def get_optional_user(
     authorization: str | None = Header(default=None),
+    db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> dict | None:
-    """Return the current user if a token is provided, else None."""
+    """Return the current user if a valid token is provided, else None for guest mode."""
     if authorization is None:
         return None
     try:
         token = await get_token_from_header(authorization)
-        return await get_current_user(token)
+        return await get_current_user(token=token, db=db)
     except HTTPException:
         return None
 
@@ -82,7 +77,6 @@ async def get_optional_user(
 # ──────────────────────────────────────────────
 # PAGINATION (Phase 2 — unchanged)
 # ──────────────────────────────────────────────
-
 async def get_pagination(
     limit: int = Query(default=10, ge=1, le=100, description="Items per page"),
     page: int = Query(default=1, ge=1, description="Page number (starts at 1)"),
@@ -94,7 +88,6 @@ async def get_pagination(
 # ──────────────────────────────────────────────
 # REPOSITORIES (Phase 3 — NEW)
 # ──────────────────────────────────────────────
-
 async def get_document_repo(
     db: AsyncIOMotorDatabase = Depends(get_db),
 ) -> DocumentRepository:

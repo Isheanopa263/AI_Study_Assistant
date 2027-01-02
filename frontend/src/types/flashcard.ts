@@ -33,6 +33,7 @@ export interface FlashcardItem {
   interval_days?: number;
   repetitions?: number;
   next_review?: string;
+  due_date?: string;
   last_review?: string | null;
   created_at?: string;
   tags?: string[];
@@ -77,6 +78,8 @@ export interface CreateDeckPayload {
   target_mastery?: number;
 }
 
+export type CreateDeckRequest = CreateDeckPayload;
+
 export interface UpdateDeckPayload {
   title?: string;
   description?: string;
@@ -84,6 +87,8 @@ export interface UpdateDeckPayload {
   tags?: string[];
   target_mastery?: number;
 }
+
+export type UpdateDeckRequest = UpdateDeckPayload;
 
 export interface CreateCardPayload {
   front: string;

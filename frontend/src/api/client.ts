@@ -90,9 +90,12 @@ apiClient.interceptors.response.use(
 
     // 2. Handle 401 Unauthorized (Expired / Invalid Token)
     if (status === 401) {
+      const hadToken = Boolean(localStorage.getItem(AUTH_TOKEN_KEY));
       localStorage.removeItem(AUTH_TOKEN_KEY);
-      // Dispatch a custom event so React AuthContext can handle logout and redirection
-      window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+      // Only dispatch unauthorized event if the client was previously authenticated
+      if (hadToken) {
+        window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+      }
     }
 
     // 3. Extract and normalize error message from FastAPI / Pydantic response

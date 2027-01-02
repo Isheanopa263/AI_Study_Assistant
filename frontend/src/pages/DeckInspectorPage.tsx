@@ -8,22 +8,13 @@ import {
   Sparkles,
   Plus,
   Search,
-  Filter,
   Download,
   Play,
   Edit2,
   Trash2,
-  Clock,
-  RotateCcw,
-  CheckCircle2,
   AlertCircle,
   HelpCircle,
-  Tag,
-  BookOpen,
-  Calendar,
-  BarChart2,
 } from "lucide-react";
-
 import {
   FlashcardDeck,
   Flashcard,
@@ -46,7 +37,6 @@ import { AIGeneratorModal } from "../components/AIGeneratorModal";
 export const DeckInspectorPage: React.FC = () => {
   const { deckId } = useParams<{ deckId: string }>();
   const navigate = useNavigate();
-
   const [deck, setDeck] = useState<FlashcardDeck | null>(null);
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -75,12 +65,10 @@ export const DeckInspectorPage: React.FC = () => {
       ]);
       setDeck(fetchedDeck);
       setCards(fetchedCards);
-    } catch (err: any) {
-      setError(
-        err?.response?.data?.detail ||
-          err?.message ||
-          "Failed to load deck details.",
-      );
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load deck details.";
+      setError(msg);
     } finally {
       setIsLoading(false);
     }
@@ -136,8 +124,8 @@ export const DeckInspectorPage: React.FC = () => {
         const refreshedDeck = await getDeckById(deckId);
         setDeck(refreshedDeck);
       }
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || "Failed to delete card.");
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to delete card.");
     }
   };
 
@@ -153,8 +141,8 @@ export const DeckInspectorPage: React.FC = () => {
     try {
       await deleteDeck(deckId);
       navigate("/flashcards");
-    } catch (err: any) {
-      alert(err?.response?.data?.detail || "Failed to delete deck.");
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to delete deck.");
     }
   };
 
@@ -180,8 +168,9 @@ export const DeckInspectorPage: React.FC = () => {
     return true;
   });
 
-  const getStatusBadge = (state: CardState) => {
-    switch (state) {
+  const getStatusBadge = (state?: CardState) => {
+    const s = state || "new";
+    switch (s) {
       case "new":
         return (
           <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-[#B7D82D]/20 text-[#073B25] border border-[#B7D82D]">
@@ -245,9 +234,11 @@ export const DeckInspectorPage: React.FC = () => {
     );
   }
 
-  const dueCount = cards.filter(
-    (c) => new Date(c.due_date).getTime() <= Date.now() || c.state === "new",
-  ).length;
+  const dueCount = cards.filter((c) => {
+    const dueTimeStr = c.due_date || c.next_review;
+    if (!dueTimeStr) return true;
+    return new Date(dueTimeStr).getTime() <= Date.now() || c.state === "new";
+  }).length;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in duration-200">
@@ -260,7 +251,6 @@ export const DeckInspectorPage: React.FC = () => {
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Decks</span>
         </button>
-
         <div className="flex items-center space-x-2">
           <button
             onClick={() => setIsExportOpen(true)}
@@ -269,7 +259,6 @@ export const DeckInspectorPage: React.FC = () => {
             <Download className="w-4 h-4 text-[#777C76]" />
             <span>Export Studio</span>
           </button>
-
           <button
             onClick={handleDeleteDeck}
             className="p-2 border-2 border-red-200 bg-[#FFFFFF] text-red-600 rounded-xl hover:bg-red-50 transition-colors"
@@ -315,7 +304,6 @@ export const DeckInspectorPage: React.FC = () => {
               <Sparkles className="w-4 h-4 text-[#D6A928]" />
               <span>Generate with AI</span>
             </button>
-
             <button
               onClick={handleOpenCreateCard}
               className="flex items-center space-x-2 px-4 py-2.5 bg-[#F1EBD9] border-2 border-[#073B25] text-[#073B25] font-bold text-xs rounded-xl hover:bg-[#DEDCCF] transition-colors"
@@ -323,7 +311,6 @@ export const DeckInspectorPage: React.FC = () => {
               <Plus className="w-4 h-4" />
               <span>Add Card</span>
             </button>
-
             <button
               onClick={() => navigate(`/flashcards/${deck.deck_id}/study`)}
               className="flex items-center space-x-2 px-6 py-2.5 bg-[#073B25] text-[#FAF7ED] font-bold text-xs rounded-xl hover:bg-[#052D1B] transition-colors shadow-md"
@@ -346,7 +333,7 @@ export const DeckInspectorPage: React.FC = () => {
           </div>
           <div className="p-3 bg-[#FAF7ED] border border-[#DEDCCF] rounded-2xl text-center">
             <div className="text-xl font-black text-[#073B25]">
-              {deck.new_cards}
+              {deck.new_cards ?? 0}
             </div>
             <div className="text-[11px] font-bold text-[#777C76] uppercase">
               New
@@ -354,7 +341,7 @@ export const DeckInspectorPage: React.FC = () => {
           </div>
           <div className="p-3 bg-[#FAF7ED] border border-[#DEDCCF] rounded-2xl text-center">
             <div className="text-xl font-black text-[#D6A928]">
-              {deck.learning_cards}
+              {deck.learning_cards ?? 0}
             </div>
             <div className="text-[11px] font-bold text-[#777C76] uppercase">
               Learning
@@ -362,7 +349,7 @@ export const DeckInspectorPage: React.FC = () => {
           </div>
           <div className="p-3 bg-[#FAF7ED] border border-[#DEDCCF] rounded-2xl text-center">
             <div className="text-xl font-black text-[#073B25]">
-              {deck.review_cards}
+              {deck.review_cards ?? 0}
             </div>
             <div className="text-[11px] font-bold text-[#777C76] uppercase">
               Review
@@ -370,7 +357,7 @@ export const DeckInspectorPage: React.FC = () => {
           </div>
           <div className="p-3 bg-[#FAF7ED] border border-[#DEDCCF] rounded-2xl text-center">
             <div className="text-xl font-black text-red-600">
-              {deck.lapsed_cards}
+              {deck.lapsed_cards ?? 0}
             </div>
             <div className="text-[11px] font-bold text-[#777C76] uppercase">
               Lapsed
@@ -424,7 +411,6 @@ export const DeckInspectorPage: React.FC = () => {
                 ),
               )}
             </div>
-
             {allTags.length > 0 && (
               <select
                 value={selectedTag || ""}
@@ -494,7 +480,6 @@ export const DeckInspectorPage: React.FC = () => {
                       </span>
                     ))}
                   </div>
-
                   {/* Front Prompt */}
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-[#073B25] uppercase tracking-wider">
@@ -504,7 +489,6 @@ export const DeckInspectorPage: React.FC = () => {
                       {card.front}
                     </p>
                   </div>
-
                   {/* Back Answer */}
                   <div className="space-y-1 pt-1">
                     <div className="text-xs font-bold text-[#777C76] uppercase tracking-wider">
@@ -514,12 +498,11 @@ export const DeckInspectorPage: React.FC = () => {
                       {card.back}
                     </p>
                   </div>
-
                   {/* Hint if present */}
-                  {card.hint && (
+                  {(card.hint || (card.hints && card.hints.length > 0)) && (
                     <div className="flex items-center space-x-1.5 text-xs text-[#D6A928] font-semibold pt-1">
                       <HelpCircle className="w-3.5 h-3.5" />
-                      <span>Hint: {card.hint}</span>
+                      <span>Hint: {card.hint || card.hints?.join(", ")}</span>
                     </div>
                   )}
                 </div>
@@ -528,16 +511,16 @@ export const DeckInspectorPage: React.FC = () => {
                 <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start gap-4 shrink-0">
                   <div className="text-right text-[11px] text-[#777C76] space-y-0.5">
                     <div>
-                      <strong>Interval:</strong> {card.interval_days}d
+                      <strong>Interval:</strong> {card.interval_days ?? 0}d
                     </div>
                     <div>
-                      <strong>Ease:</strong> {card.ease_factor.toFixed(2)}
+                      <strong>Ease:</strong>{" "}
+                      {(card.ease_factor ?? 2.5).toFixed(2)}
                     </div>
                     <div>
-                      <strong>Reps:</strong> {card.repetitions}
+                      <strong>Reps:</strong> {card.repetitions ?? 0}
                     </div>
                   </div>
-
                   <div className="flex items-center space-x-2">
                     <button
                       onClick={() => handleOpenEditCard(card)}
@@ -569,17 +552,16 @@ export const DeckInspectorPage: React.FC = () => {
         initialCard={editingCard}
         deckTitle={deck.title}
       />
-
       <DeckExportModal
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
         deck={deck}
         cards={cards}
       />
-
       <AIGeneratorModal
         isOpen={isAIGeneratorOpen}
         onClose={() => setIsAIGeneratorOpen(false)}
+        decks={deck ? [deck] : []}
         preselectedDeckId={deck.deck_id}
         onGenerationComplete={loadDeckData}
       />
